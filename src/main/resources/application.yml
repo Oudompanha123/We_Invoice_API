@@ -1,0 +1,19 @@
+spring:
+  application:
+    name: spring-app
+  profiles:
+    # Pick the profile with SPRING_PROFILES_ACTIVE=prod (default dev)
+    active: ${SPRING_PROFILES_ACTIVE:dev}
+  jackson:
+    # The web UI sends and expects snake_case JSON (user_id, access_token, total_pages, ...)
+    property-naming-strategy: SNAKE_CASE
+
+app:
+  bootstrap:
+    # First SYS_ADMIN account, created at startup when no SYS_ADMIN exists.
+    # Leave the password empty to have a random one generated and logged once.
+    admin-username: ${BOOTSTRAP_ADMIN_USERNAME:admin}
+    admin-password: ${BOOTSTRAP_ADMIN_PASSWORD:}
+  erp:
+    # Lifetime of the access token an ERP gets from /openapi/api/erp/v1/auth/token
+    access-ttl-seconds: 3600

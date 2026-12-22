@@ -1,0 +1,77 @@
+server:
+  port: ${SERVER_PORT:9001}
+  forward-headers-strategy: framework
+
+spring:
+  config:
+    # Local secrets for the dev profile (copy .env.dev.example to .env.dev)
+    import: optional:file:.env.dev[.properties]
+  datasource:
+    hikari:
+      connection-timeout: 20000
+      maximum-pool-size: 5
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/we_invoice_db}
+    password: ${DB_PASSWORD}
+    username: ${DB_USERNAME:postgres}
+    driver-class-name: org.postgresql.Driver
+
+  servlet:
+    multipart:
+      enabled: true
+      max-file-size: 20MB
+      max-request-size: 25MB
+      file-size-threshold: 2KB
+
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+    show-sql: false            # use logger instead
+    properties:
+      hibernate:
+        format_sql: true
+        highlight_sql: true
+        #        dialect: org.hibernate.dialect.PostgreSQLDialect
+        jdbc:
+          time_zone: UTC
+
+# JWT Configuration
+jwt:
+  key-id : "main-key"
+  public-key: "classpath:keys/public.pem"
+  private-key: "classpath:keys/private.pem"
+  access-ttl-seconds: 7200  # matches the web UI session (2h)
+  refresh-ttl-days: 7
+  issuer: "main-api"
+  audience: "clients"
+
+# CORS Configuration (needed for your SecurityConfig)
+app:
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000,http://localhost:3001}
+    max-age: 3600
+
+logging:
+  level:
+    root: INFO
+    org.hibernate.SQL: DEBUG
+    org.hibernate.orm.jdbc.bind: TRACE     # <— Hibernate 6 bound params
+    org.hibernate.orm.jdbc.extract: INFO
+    com.spring.app: DEBUG
+
+# Swagger/OpenAPI
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+    enabled: true
+  api-docs:
+    path: /v3/api-docs
+    enabled: true
+  show-actuator: false
+  default-consumes-media-type: application/json
+  default-produces-media-type: application/json
+
+file:
+  server-path: ${FILE_SERVER_PATH:upload-files}  # relative to the folder the app starts in
+  client-path: /api/v1/image
+  base-url: ${APP_BASE_URL:http://localhost:9001}${file.client-path}

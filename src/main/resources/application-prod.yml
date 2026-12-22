@@ -1,0 +1,70 @@
+# Production profile. Every server-specific value comes from the environment
+# (or from .env.prod next to the jar: copy .env.prod.example). Values without a
+# default are required: the app refuses to start if one is missing.
+server:
+  port: ${SERVER_PORT:9001}
+  forward-headers-strategy: framework
+
+spring:
+  config:
+    import: optional:file:.env.prod[.properties]
+  datasource:
+    hikari:
+      connection-timeout: 20000
+      maximum-pool-size: ${DB_POOL_SIZE:10}
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+    driver-class-name: org.postgresql.Driver
+
+  servlet:
+    multipart:
+      enabled: true
+      max-file-size: 20MB
+      max-request-size: 25MB
+      file-size-threshold: 2KB
+
+  jpa:
+    hibernate:
+      # "update" lets the app create and extend tables. Use "validate" once the schema is managed by migrations.
+      ddl-auto: ${DDL_AUTO:update}
+    open-in-view: false
+    show-sql: false
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+
+# JWT Configuration: use a key pair made for production, kept outside the jar
+jwt:
+  key-id: ${JWT_KEY_ID:prod-key}
+  public-key: ${JWT_PUBLIC_KEY}     # e.g. file:/opt/we-invoice/keys/public.pem
+  private-key: ${JWT_PRIVATE_KEY}   # e.g. file:/opt/we-invoice/keys/private.pem
+  access-ttl-seconds: 7200  # matches the web UI session (2h)
+  refresh-ttl-days: 7
+  issuer: "main-api"
+  audience: "clients"
+
+app:
+  cors:
+    # Comma-separated web UI origins, e.g. https://we-invoice.example.com
+    allowed-origins: ${CORS_ALLOWED_ORIGINS}
+    max-age: 3600
+
+# No SQL or parameter logging in production: it would write invoice and user data to the logs
+logging:
+  level:
+    root: INFO
+    com.spring.app: INFO
+
+springdoc:
+  swagger-ui:
+    enabled: ${SWAGGER_ENABLED:false}
+  api-docs:
+    enabled: ${SWAGGER_ENABLED:false}
+
+file:
+  server-path: ${FILE_SERVER_PATH}
+  client-path: /api/v1/image
+  # Public URL of this API, e.g. https://api.we-invoice.example.com
+  base-url: ${APP_BASE_URL}${file.client-path}
