@@ -4,6 +4,7 @@ import com.spring.app.exception.BusinessException;
 import com.spring.app.payload.auth.AuthResponse;
 import com.spring.app.payload.auth.LoginRequest;
 import com.spring.app.payload.bo.BoLoginRequest;
+import com.spring.app.payload.bo.BoRefreshRequest;
 import com.spring.app.service.auth.AuthService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -27,6 +28,18 @@ public class BoAuthService {
             // 400, not 401: the web UI treats any 401 as "session expired" and signs the user out,
             // which would hide this message on the login page.
             throw new BusinessException(e.getMessage(), "AUTHENTICATION_FAILED", HttpStatus.BAD_REQUEST);
+        }
+    }
+
+    /**
+     * New access token from a refresh token. 401 when the refresh token is invalid,
+     * expired or its user is no longer active: the web UI then signs the user out.
+     */
+    public AuthResponse refresh(BoRefreshRequest request) {
+        try {
+            return authService.refreshToken(request.refreshToken());
+        } catch (BadCredentialsException e) {
+            throw BusinessException.unauthorized("Session expired. Please sign in again.");
         }
     }
 }

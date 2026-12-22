@@ -48,9 +48,9 @@ public class SecurityConfig {
     private Long corsMaxAge;
 
     private static final String[] PUBLIC_ENDPOINTS = {
-            "/api/v1/auth/register",
-            "/api/v1/auth/login",
-            "/api/v1/auth/refresh",
+            "/api/bo/v1/auth/login",
+            "/api/bo/v1/auth/refresh",
+            "/openapi/api/erp/v1/auth/token",
             "/api/v1/image/**",
             "/favicon.ico"
     };
@@ -101,11 +101,9 @@ public class SecurityConfig {
                                 .requestMatchers("/api/v1/admin/**").hasAnyRole("ADMIN") // ROLE_USER
 
                                 // We-Invoice back office (web UI)
-                                .requestMatchers(HttpMethod.POST, "/api/bo/v1/auth/login").permitAll()
                                 .requestMatchers("/api/bo/**").hasAnyRole("SYS_ADMIN", "USER")
 
                                 // We-Invoice open API for ERP systems
-                                .requestMatchers(HttpMethod.POST, "/openapi/api/erp/v1/auth/token").permitAll()
                                 .requestMatchers("/openapi/api/erp/**").hasRole("ERP_CLIENT")
 
 

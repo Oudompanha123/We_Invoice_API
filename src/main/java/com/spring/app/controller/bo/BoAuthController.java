@@ -4,6 +4,7 @@ import com.spring.app.common.AbstractRestController;
 import com.spring.app.common.ApiResponse;
 import com.spring.app.payload.auth.AuthResponse;
 import com.spring.app.payload.bo.BoLoginRequest;
+import com.spring.app.payload.bo.BoRefreshRequest;
 import com.spring.app.service.bo.BoAuthService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -24,5 +25,12 @@ public class BoAuthController extends AbstractRestController {
     @PostMapping("/login")
     public ResponseEntity<ApiResponse<AuthResponse>> login(@Valid @RequestBody BoLoginRequest request) {
         return ok(boAuthService.login(request));
+    }
+
+    @Operation(summary = "Get a new access token with the refresh token",
+            description = "Returns the same shape as login. 401 when the refresh token is no longer valid.")
+    @PostMapping("/refresh")
+    public ResponseEntity<ApiResponse<AuthResponse>> refresh(@Valid @RequestBody BoRefreshRequest request) {
+        return ok(boAuthService.refresh(request));
     }
 }
