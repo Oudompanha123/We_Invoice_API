@@ -176,6 +176,14 @@ public class GlobalExceptionHandler {
         return createErrorResponse(HttpStatus.NOT_FOUND, "Endpoint not found", "ENDPOINT_NOT_FOUND", request);
     }
 
+    /** Spring Boot 3.2+ reports an unmapped URL this way; without it the catch-all answered 500. */
+    @ExceptionHandler(org.springframework.web.servlet.resource.NoResourceFoundException.class)
+    public ResponseEntity<ApiResponse<Object>> handleNoResource(org.springframework.web.servlet.resource.NoResourceFoundException ex,
+                                                                HttpServletRequest request) {
+        log.warn("Endpoint not found: {} {}", ex.getHttpMethod(), request.getRequestURI());
+        return createErrorResponse(HttpStatus.NOT_FOUND, "Endpoint not found", "ENDPOINT_NOT_FOUND", request);
+    }
+
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<ApiResponse<Object>> handleMessageNotReadable(HttpMessageNotReadableException ex, HttpServletRequest request) {
         log.warn("Malformed JSON request: {} - Path: {}", ex.getMessage(), request.getRequestURI());

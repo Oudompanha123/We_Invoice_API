@@ -1,0 +1,40 @@
+# Test profile: in-memory H2 in PostgreSQL mode. JWT keys and the upload folder
+# are created per run by IntegrationTestBase, so tests need no local secrets.
+spring:
+  datasource:
+    url: jdbc:h2:mem:weinvoice;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;DB_CLOSE_DELAY=-1
+    username: sa
+    password: ""
+    driver-class-name: org.h2.Driver
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+    open-in-view: false
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+
+jwt:
+  key-id: test-key
+  access-ttl-seconds: 7200
+  refresh-ttl-days: 7
+  issuer: "main-api"
+  audience: "clients"
+
+app:
+  bootstrap:
+    admin-username: admin
+    admin-password: Admin@12345
+  cors:
+    allowed-origins: "http://localhost:3000"
+    max-age: 3600
+
+file:
+  client-path: /api/v1/image
+  base-url: http://localhost${file.client-path}
+
+logging:
+  level:
+    root: WARN
+    com.spring.app: INFO
