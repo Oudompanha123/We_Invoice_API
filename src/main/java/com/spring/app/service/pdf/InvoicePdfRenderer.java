@@ -1,12 +1,12 @@
 package com.spring.app.service.pdf;
 
 import com.spring.app.domain.invoice.Invoice;
+import com.spring.app.service.pdf.PdfTextWriter.Style;
+import lombok.RequiredArgsConstructor;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.pdfbox.pdmodel.PDPageContentStream;
 import org.apache.pdfbox.pdmodel.common.PDRectangle;
-import org.apache.pdfbox.pdmodel.font.PDType1Font;
-import org.apache.pdfbox.pdmodel.font.Standard14Fonts;
 import org.springframework.stereotype.Component;
 
 import java.io.ByteArrayOutputStream;
@@ -20,19 +20,21 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Renders an invoice as a one-page A4 PDF.
- * Uses the PDF standard fonts, which cover Latin text only: other characters
- * (for example Khmer names) are shown as "?". Embedding a Unicode font would fix that.
+ * Renders an invoice as a one-page A4 PDF. Latin text uses Helvetica; Khmer text
+ * (names, notes) is shaped and drawn with an embedded Noto Sans Khmer, see PdfTextWriter.
  */
 @Component
+@RequiredArgsConstructor
 public class InvoicePdfRenderer {
 
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd-MMM-yyyy");
     private static final DateTimeFormatter DATE_TIME = DateTimeFormatter.ofPattern("dd-MMM-yyyy HH:mm");
     private static final float MARGIN = 56;
 
-    private final PDType1Font regular = new PDType1Font(Standard14Fonts.FontName.HELVETICA);
-    private final PDType1Font bold = new PDType1Font(Standard14Fonts.FontName.HELVETICA_BOLD);
+    private static final Style regular = Style.REGULAR;
+    private static final Style bold = Style.BOLD;
+
+    private final KhmerFonts khmerFonts;
 
     public byte[] render(Invoice invoice) {
         try (PDDocument doc = new PDDocument(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
@@ -40,16 +42,18 @@ public class InvoicePdfRenderer {
             doc.addPage(page);
             float width = page.getMediaBox().getWidth();
             float y = page.getMediaBox().getHeight() - MARGIN;
+            PdfTextWriter writer = new PdfTextWriter(doc, page, khmerFonts);
 
             try (PDPageContentStream cs = new PDPageContentStream(doc, page)) {
-                text(cs, bold, 22, MARGIN, y, "INVOICE");
-                textRight(cs, regular, 10, width - MARGIN, y + 6, "Status: " + invoice.getStatus().name());
-                textRight(cs, regular, 10, width - MARGIN, y - 8, invoice.getErpSystem().getSystemName());
+                Ctx c = new Ctx(cs, writer);
+                text(c, bold, 22, MARGIN, y, "INVOICE");
+                textRight(c, regular, 10, width - MARGIN, y + 6, "Status: " + invoice.getStatus().name());
+                textRight(c, regular, 10, width - MARGIN, y - 8, invoice.getErpSystem().getSystemName());
                 y -= 40;
 
-                y = block(cs, MARGIN, y, "Seller", invoice.getSellerName(), "Tax ID: " + nz(invoice.getSellerTaxId()));
+                y = block(c, MARGIN, y, "Seller", invoice.getSellerName(), "Tax ID: " + nz(invoice.getSellerTaxId()));
                 y -= 12;
-                y = block(cs, MARGIN, y, "Customer", invoice.getCustomerName(), "Tax ID: " + nz(invoice.getCustomerTaxId()));
+                y = block(c, MARGIN, y, "Customer", invoice.getCustomerName(), "Tax ID: " + nz(invoice.getCustomerTaxId()));
                 y -= 20;
 
                 List<String[]> details = new ArrayList<>();
@@ -59,30 +63,31 @@ public class InvoicePdfRenderer {
                 details.add(new String[]{"Issued", dateTime(invoice.getIssueDateTime())});
                 details.add(new String[]{"Due", dateTime(invoice.getDueDateTime())});
                 for (String[] row : details) {
-                    text(cs, bold, 10, MARGIN, y, row[0]);
-                    text(cs, regular, 10, MARGIN + 110, y, row[1]);
+                    text(c, bold, 10, MARGIN, y, row[0]);
+                    text(c, regular, 10, MARGIN + 110, y, row[1]);
                     y -= 16;
                 }
 
                 y -= 14;
-                line(cs, MARGIN, y, width - MARGIN);
+                line(c, MARGIN, y, width - MARGIN);
                 y -= 22;
                 BigDecimal vat = invoice.getVatAmount() == null ? BigDecimal.ZERO : invoice.getVatAmount();
                 BigDecimal subtotal = invoice.getAmount().subtract(vat);
                 String currency = invoice.getCurrencyCode();
-                y = amountRow(cs, width, y, "Subtotal", money(subtotal, currency), false);
-                y = amountRow(cs, width, y, "VAT", money(vat, currency), false);
-                line(cs, width / 2, y + 6, width - MARGIN);
+                y = amountRow(c, width, y, "Subtotal", money(subtotal, currency), false);
+                y = amountRow(c, width, y, "VAT", money(vat, currency), false);
+                line(c, width / 2, y + 6, width - MARGIN);
                 y -= 6;
-                y = amountRow(cs, width, y, "Total", money(invoice.getAmount(), currency), true);
+                y = amountRow(c, width, y, "Total", money(invoice.getAmount(), currency), true);
 
                 if (invoice.getNote() != null) {
                     y -= 24;
-                    text(cs, bold, 10, MARGIN, y, "Note");
-                    text(cs, regular, 10, MARGIN, y - 14, invoice.getNote());
+                    text(c, bold, 10, MARGIN, y, "Note");
+                    text(c, regular, 10, MARGIN, y - 14, invoice.getNote());
                 }
-                text(cs, regular, 8, MARGIN, MARGIN / 2, "Generated by We-Invoice");
+                text(c, regular, 8, MARGIN, MARGIN / 2, "Generated by We-Invoice");
             }
+            writer.finishPage();
             doc.save(out);
             return out.toByteArray();
         } catch (IOException e) {
@@ -90,60 +95,38 @@ public class InvoicePdfRenderer {
         }
     }
 
-    private float block(PDPageContentStream cs, float x, float y, String title, String name, String detail) throws IOException {
-        text(cs, bold, 9, x, y, title.toUpperCase());
-        text(cs, regular, 12, x, y - 15, nz(name));
-        text(cs, regular, 10, x, y - 29, detail);
+    private record Ctx(PDPageContentStream cs, PdfTextWriter writer) {
+    }
+
+    private float block(Ctx c, float x, float y, String title, String name, String detail) throws IOException {
+        text(c, bold, 9, x, y, title.toUpperCase());
+        text(c, regular, 12, x, y - 15, nz(name));
+        text(c, regular, 10, x, y - 29, detail);
         return y - 40;
     }
 
-    private float amountRow(PDPageContentStream cs, float width, float y, String label, String value, boolean strong) throws IOException {
-        PDType1Font font = strong ? bold : regular;
+    private float amountRow(Ctx c, float width, float y, String label, String value, boolean strong) throws IOException {
+        Style style = strong ? bold : regular;
         float size = strong ? 13 : 11;
-        text(cs, font, size, width / 2, y, label);
-        textRight(cs, font, size, width - MARGIN, y, value);
+        text(c, style, size, width / 2, y, label);
+        textRight(c, style, size, width - MARGIN, y, value);
         return y - 20;
     }
 
-    private void text(PDPageContentStream cs, PDType1Font font, float size, float x, float y, String value) throws IOException {
-        cs.beginText();
-        cs.setFont(font, size);
-        cs.newLineAtOffset(x, y);
-        cs.showText(printable(font, value));
-        cs.endText();
+    private static void text(Ctx c, Style style, float size, float x, float y, String value) throws IOException {
+        c.writer().draw(c.cs(), style, size, x, y, value);
     }
 
-    private void textRight(PDPageContentStream cs, PDType1Font font, float size, float right, float y, String value) throws IOException {
-        String s = printable(font, value);
-        float w = font.getStringWidth(s) / 1000 * size;
-        text(cs, font, size, right - w, y, s);
+    private static void textRight(Ctx c, Style style, float size, float right, float y, String value) throws IOException {
+        c.writer().drawRight(c.cs(), style, size, right, y, value);
     }
 
-    private static void line(PDPageContentStream cs, float x1, float y, float x2) throws IOException {
+    private static void line(Ctx c, float x1, float y, float x2) throws IOException {
+        PDPageContentStream cs = c.cs();
         cs.setLineWidth(0.6f);
         cs.moveTo(x1, y);
         cs.lineTo(x2, y);
         cs.stroke();
-    }
-
-    /** Characters the standard font cannot draw become "?" instead of failing the whole PDF. */
-    private static String printable(PDType1Font font, String value) {
-        if (value == null) return "";
-        StringBuilder sb = new StringBuilder(value.length());
-        value.codePoints().forEach(cp -> {
-            String ch = new String(Character.toChars(cp));
-            if (cp == '\n' || cp == '\r' || cp == '\t') {
-                sb.append(' ');
-                return;
-            }
-            try {
-                font.encode(ch);
-                sb.append(ch);
-            } catch (IllegalArgumentException | IOException e) {
-                sb.append('?');
-            }
-        });
-        return sb.toString();
     }
 
     private static String money(BigDecimal amount, String currency) {
