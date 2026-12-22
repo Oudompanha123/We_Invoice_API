@@ -20,3 +20,13 @@ app:
   open-api:
     # Lifetime of the access token a client app gets from /openapi/api/client/v1/auth/token
     access-ttl-seconds: 3600
+  security:
+    # Failed sign-ins (web login, /connect popup, ERP and client-app tokens, password change).
+    # Over the limit the caller gets 429 with Retry-After until the window ends.
+    login-limit:
+      account-max-failures: ${LOGIN_ACCOUNT_MAX_FAILURES:5}
+      ip-max-failures: ${LOGIN_IP_MAX_FAILURES:50}
+      window: ${LOGIN_LIMIT_WINDOW:15m}
+      # X-Forwarded-For is believed only from these addresses: the Next.js server
+      # (it signs users in on their behalf) and any reverse proxy in front of this API.
+      trusted-proxies: ${LOGIN_TRUSTED_PROXIES:127.0.0.1,0:0:0:0:0:0:0:1}

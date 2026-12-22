@@ -6,6 +6,7 @@ import com.spring.app.exception.BusinessException;
 import com.spring.app.payload.bo.ChangePasswordRequest;
 import com.spring.app.payload.bo.ProfileResponse;
 import com.spring.app.payload.bo.ProfileUpdateRequest;
+import com.spring.app.security.ratelimit.LoginAttemptLimiter;
 import com.spring.app.service.file.FileStorageService;
 import com.spring.app.util.ImageUtil;
 import com.spring.app.util.ObjectUtils;
@@ -38,6 +39,7 @@ public class ProfileService {
     private final ImageUtil imageUtil;
     private final ObjectUtils objectUtils;
     private final Validator validator;
+    private final LoginAttemptLimiter limiter;
 
     @Transactional(readOnly = true)
     public ProfileResponse getProfile(Long userId) {
@@ -81,12 +83,17 @@ public class ProfileService {
             throw new BusinessException("New password and confirm password do not match", "PASSWORD_MISMATCH");
         }
         User user = loadUser(userId);
+        // Someone holding a session must not be able to guess the current password
+        String account = String.valueOf(userId);
+        limiter.check(LoginAttemptLimiter.Scope.PASSWORD_CHANGE, account);
         if (!passwordEncoder.matches(request.oldPassword(), user.getPassword())) {
+            limiter.failed(LoginAttemptLimiter.Scope.PASSWORD_CHANGE, account);
             throw new BusinessException("Current password is incorrect", "INVALID_PASSWORD");
         }
         if (passwordEncoder.matches(request.newPassword(), user.getPassword())) {
             throw new BusinessException("New password must be different from the current password", "PASSWORD_REUSED");
         }
+        limiter.succeeded(LoginAttemptLimiter.Scope.PASSWORD_CHANGE, account);
         user.setPassword(passwordEncoder.encode(request.newPassword()));
         log.info("Password changed for user {}", userId);
     }

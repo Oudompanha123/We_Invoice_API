@@ -7,6 +7,7 @@ import com.spring.app.domain.invoice.InvoiceRepository;
 import com.spring.app.enums.Status;
 import com.spring.app.exception.BusinessException;
 import com.spring.app.payload.openapi.*;
+import com.spring.app.security.ratelimit.LoginAttemptLimiter;
 import com.spring.app.util.JwtUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -34,19 +35,23 @@ public class ErpOpenApiService {
     private final InvoiceRepository invoiceRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtUtil jwtUtil;
+    private final LoginAttemptLimiter limiter;
 
     @Value("${app.erp.access-ttl-seconds:3600}")
     private long erpAccessTtlSeconds;
 
     @Transactional(readOnly = true)
     public ErpTokenResponse issueToken(ErpTokenRequest request) {
+        limiter.check(LoginAttemptLimiter.Scope.ERP_CLIENT, request.clientId());
         ErpSystem erp = erpSystemRepository.findByClientIdAndStatus(request.clientId().trim(), Status.ACTIVE)
                 .orElse(null);
         if (erp == null || erp.getClientSecretHash() == null
                 || !passwordEncoder.matches(request.clientSecret(), erp.getClientSecretHash())) {
             log.warn("ERP token request rejected for client_id {}", request.clientId());
+            limiter.failed(LoginAttemptLimiter.Scope.ERP_CLIENT, request.clientId());
             throw BusinessException.unauthorized("Invalid client_id or client_secret");
         }
+        limiter.succeeded(LoginAttemptLimiter.Scope.ERP_CLIENT, request.clientId());
         String token = jwtUtil.generateErpAccessToken(erp.getId(), erp.getClientId(), erpAccessTtlSeconds);
         return new ErpTokenResponse(token, "Bearer", erpAccessTtlSeconds);
     }

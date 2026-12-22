@@ -77,7 +77,7 @@ public class ClientAuthController extends AbstractRestController {
             String target = connectService.authorize(clientId, redirectUrl, userId.trim(), password);
             return ResponseEntity.status(HttpStatus.FOUND).header(HttpHeaders.LOCATION, target).build();
         } catch (BusinessException e) {
-            return html(HttpStatus.BAD_REQUEST, signInPage(client.getName(), clientId, redirectUrl, e.getMessage(), userId));
+            return html(e.getHttpStatus(), signInPage(client.getName(), clientId, redirectUrl, e.getMessage(), userId));
         }
     }
 

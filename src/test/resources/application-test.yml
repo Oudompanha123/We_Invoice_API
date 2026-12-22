@@ -29,6 +29,10 @@ app:
   cors:
     allowed-origins: "http://localhost:3000"
     max-age: 3600
+  security:
+    login-limit:
+      # Every MockMvc request comes from 127.0.0.1; the IP limit is covered by LoginAttemptLimiterTest
+      ip-max-failures: 1000
   open-api:
     clients:
       - client-id: testclient

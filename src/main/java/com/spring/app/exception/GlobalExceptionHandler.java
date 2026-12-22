@@ -44,6 +44,15 @@ public class GlobalExceptionHandler {
 
     // ========================= Business Exceptions =========================
 
+    @ExceptionHandler(com.spring.app.security.ratelimit.TooManyAttemptsException.class)
+    public ResponseEntity<ApiResponse<Object>> handleTooManyAttempts(
+            com.spring.app.security.ratelimit.TooManyAttemptsException ex, HttpServletRequest request) {
+        ResponseEntity<ApiResponse<Object>> response = handleBusinessException(ex, request);
+        return ResponseEntity.status(response.getStatusCode())
+                .header(org.springframework.http.HttpHeaders.RETRY_AFTER, String.valueOf(ex.getRetryAfterSeconds()))
+                .body(response.getBody());
+    }
+
     @ExceptionHandler(BusinessException.class)
     public ResponseEntity<ApiResponse<Object>> handleBusinessException(BusinessException ex, HttpServletRequest request) {
         log.warn("Business exception [{}]: {} - Path: {}", ex.getErrorCode(), ex.getMessage(), request.getRequestURI());

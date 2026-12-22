@@ -11,6 +11,7 @@ import com.spring.app.payload.client.RevokeResponse;
 import com.spring.app.payload.openapi.ErpTokenRequest;
 import com.spring.app.payload.openapi.ErpTokenResponse;
 import com.spring.app.security.SecurityUser;
+import com.spring.app.security.ratelimit.LoginAttemptLimiter;
 import com.spring.app.util.JwtUtil;
 import com.spring.app.util.SecretGenerator;
 import lombok.RequiredArgsConstructor;
@@ -52,17 +53,21 @@ public class ClientConnectService {
     private final AuthenticationManager authenticationManager;
     private final PasswordEncoder passwordEncoder;
     private final JwtUtil jwtUtil;
+    private final LoginAttemptLimiter limiter;
 
     @Value("${app.open-api.access-ttl-seconds:3600}")
     private long accessTtlSeconds;
 
     @Transactional(readOnly = true)
     public ErpTokenResponse issueToken(ErpTokenRequest request) {
+        limiter.check(LoginAttemptLimiter.Scope.API_CLIENT, request.clientId());
         ApiClient client = apiClientRepository.findByClientIdAndStatus(request.clientId().trim(), Status.ACTIVE).orElse(null);
         if (client == null || !passwordEncoder.matches(request.clientSecret(), client.getClientSecretHash())) {
             log.warn("Client token request rejected for client_id {}", request.clientId());
+            limiter.failed(LoginAttemptLimiter.Scope.API_CLIENT, request.clientId());
             throw BusinessException.unauthorized("Invalid client_id or client_secret");
         }
+        limiter.succeeded(LoginAttemptLimiter.Scope.API_CLIENT, request.clientId());
         String token = jwtUtil.generateClientAccessToken(client.getId(), client.getClientId(), accessTtlSeconds);
         return new ErpTokenResponse(token, "Bearer", accessTtlSeconds);
     }
@@ -90,11 +95,15 @@ public class ClientConnectService {
     public String authorize(String clientId, String redirectUrl, String userId, String password) {
         ApiClient client = checkAuthorizeRequest(clientId, redirectUrl);
 
+        // Same accounts as the web login, so the same counters
+        limiter.check(LoginAttemptLimiter.Scope.USER, userId);
         User user;
         try {
             var auth = authenticationManager.authenticate(new UsernamePasswordAuthenticationToken(userId, password));
             user = ((SecurityUser) auth.getPrincipal()).user();
+            limiter.succeeded(LoginAttemptLimiter.Scope.USER, userId);
         } catch (AuthenticationException e) {
+            limiter.failed(LoginAttemptLimiter.Scope.USER, userId);
             throw new BusinessException("Invalid user ID or password", "AUTHENTICATION_FAILED");
         }
         boolean companyLogin = user.getRoles().stream().anyMatch(r -> RoleName.USER.equals(r.getRoleName()))
