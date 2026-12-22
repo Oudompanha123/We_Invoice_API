@@ -50,6 +50,13 @@ app:
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000,http://localhost:3001}
     max-age: 3600
+  # Client apps for the /connect flow. testclient matches the web UI's /connect demo page.
+  open-api:
+    clients:
+      - client-id: testclient
+        client-secret: testsecret
+        name: Demo client (/connect page)
+        redirect-urls: http://localhost:3000/callback,http://localhost:3001/callback
 
 logging:
   level:

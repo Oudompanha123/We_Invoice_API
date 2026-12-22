@@ -106,6 +106,11 @@ public class SecurityConfig {
                                 // We-Invoice open API for ERP systems
                                 .requestMatchers("/openapi/api/erp/**").hasRole("ERP_CLIENT")
 
+                                // Open API for third-party client apps (/connect flow)
+                                .requestMatchers("/openapi/api/client/v1/auth/authorize").permitAll()
+                                .requestMatchers(HttpMethod.POST, "/openapi/api/client/v1/auth/token").permitAll()
+                                .requestMatchers("/openapi/api/client/**").hasRole("API_CLIENT")
+
 
                                 // Documentation and monitoring endpoints
                                 .requestMatchers(SWAGGER_ENDPOINTS).permitAll()
@@ -220,7 +225,9 @@ public class SecurityConfig {
                 "Access-Control-Request-Headers",
                 // Sent by the web UI on every API call
                 "X-Api-Id",
-                "X-Request-Id"
+                "X-Request-Id",
+                // Sent by client apps to the /openapi/api/client documents API
+                "X-Member-Id"
         ));
 
         // Configure exposed headers

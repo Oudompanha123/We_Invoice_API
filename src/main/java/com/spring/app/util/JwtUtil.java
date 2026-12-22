@@ -170,6 +170,29 @@ public class JwtUtil {
         return jwtEncoder.encode(JwtEncoderParameters.from(claimsSet)).getTokenValue();
     }
 
+    /**
+     * Access token for a third-party client app (the /connect flow).
+     * It carries the API_CLIENT role and the client's id, and no user.
+     */
+    public String generateClientAccessToken(Long apiClientId, String clientId, long ttlSeconds) {
+        Instant now = Instant.now();
+        JwtClaimsSet claimsSet = JwtClaimsSet.builder()
+                .issuer(issuer)
+                .audience(Collections.singletonList(audience))
+                .subject("client:" + apiClientId)
+                .issuedAt(now)
+                .expiresAt(now.plus(ttlSeconds, ChronoUnit.SECONDS))
+                .notBefore(now)
+                .id(UUID.randomUUID().toString())
+                .claim(CLAIM_TOKEN_TYPE, "client_access")
+                .claim("apiClientId", apiClientId)
+                .claim("username", clientId)
+                .claim(CLAIM_ROLES, List.of("API_CLIENT"))
+                .claim("scope", "API_CLIENT")
+                .build();
+        return jwtEncoder.encode(JwtEncoderParameters.from(claimsSet)).getTokenValue();
+    }
+
     public Jwt decodeToken(String token) {
         if (!StringUtils.hasText(token)) {
             throw new BadCredentialsException("Token cannot be null or empty");

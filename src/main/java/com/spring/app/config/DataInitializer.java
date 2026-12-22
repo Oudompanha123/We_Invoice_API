@@ -1,5 +1,7 @@
 package com.spring.app.config;
 
+import com.spring.app.domain.client.ApiClient;
+import com.spring.app.domain.client.ApiClientRepository;
 import com.spring.app.domain.role.Role;
 import com.spring.app.domain.role.RoleRepository;
 import com.spring.app.domain.user.User;
@@ -35,6 +37,8 @@ public class DataInitializer implements ApplicationRunner {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final JdbcTemplate jdbcTemplate;
+    private final ApiClientRepository apiClientRepository;
+    private final OpenApiClientsProperties openApiClients;
 
     @Value("${app.bootstrap.admin-username:admin}")
     private String adminUsername;
@@ -49,6 +53,7 @@ public class DataInitializer implements ApplicationRunner {
 
         Role sysAdmin = ensureRole(RoleName.SYS_ADMIN, "We-Invoice system administrator: manages all ERP systems");
         ensureRole(RoleName.USER, "Company login: sees its own ERP systems and invoices");
+        syncOpenApiClients();
 
         if (userRepository.existsActiveUserWithRole(RoleName.SYS_ADMIN)) {
             return;
@@ -94,6 +99,31 @@ public class DataInitializer implements ApplicationRunner {
      */
     private void relaxUserEmailColumn() {
         jdbcTemplate.execute("ALTER TABLE users ALTER COLUMN email DROP NOT NULL");
+    }
+
+    /** Creates or updates the client apps listed in app.open-api.clients. */
+    private void syncOpenApiClients() {
+        for (OpenApiClientsProperties.Client c : openApiClients.clients()) {
+            if (!StringUtils.hasText(c.clientId()) || !StringUtils.hasText(c.clientSecret())
+                    || !StringUtils.hasText(c.redirectUrls())) {
+                log.error("Skipped app.open-api client '{}': client-id, client-secret and redirect-urls are required",
+                        c.clientId());
+                continue;
+            }
+            ApiClient client = apiClientRepository.findByClientId(c.clientId()).orElseGet(ApiClient::new);
+            boolean created = client.getId() == null;
+            client.setClientId(c.clientId());
+            if (created || !passwordEncoder.matches(c.clientSecret(), client.getClientSecretHash())) {
+                client.setClientSecretHash(passwordEncoder.encode(c.clientSecret()));
+            }
+            client.setName(StringUtils.hasText(c.name()) ? c.name() : c.clientId());
+            client.setRedirectUrls(c.redirectUrls());
+            client.setStatus(Status.ACTIVE);
+            apiClientRepository.save(client);
+            if (created) {
+                log.info("Registered open-api client '{}'", c.clientId());
+            }
+        }
     }
 
     private Role ensureRole(String name, String description) {

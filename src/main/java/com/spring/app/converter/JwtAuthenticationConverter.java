@@ -31,7 +31,7 @@ public class JwtAuthenticationConverter implements Converter<Jwt, AbstractAuthen
 
         // Only access tokens may call APIs: a refresh token is not a bearer credential
         String tokenType = jwt.getClaimAsString("token_type");
-        if (!"access".equals(tokenType) && !"erp_access".equals(tokenType)) {
+        if (!"access".equals(tokenType) && !"erp_access".equals(tokenType) && !"client_access".equals(tokenType)) {
             throw new InvalidBearerTokenException("Token cannot be used to access APIs");
         }
 

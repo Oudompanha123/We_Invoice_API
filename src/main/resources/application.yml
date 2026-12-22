@@ -17,3 +17,6 @@ app:
   erp:
     # Lifetime of the access token an ERP gets from /openapi/api/erp/v1/auth/token
     access-ttl-seconds: 3600
+  open-api:
+    # Lifetime of the access token a client app gets from /openapi/api/client/v1/auth/token
+    access-ttl-seconds: 3600
