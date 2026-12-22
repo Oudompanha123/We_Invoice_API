@@ -1,15 +1,19 @@
 package com.spring.app.payload.openapi;
 
 import com.spring.app.enums.InvoiceStatus;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.List;
 
 /**
  * One invoice pushed by an ERP. Sending the same invoice_no again updates it.
  * seller_name / seller_tax_id default to the ERP system's company name and VAT TIN.
+ * The fields after note fill the tax invoice PDF and are optional. items replaces the item lines
+ * when present and leaves them unchanged when absent; an empty list removes them.
  */
 public record InvoiceIngestItem(
         @NotBlank(message = "invoice_no is required") @Size(max = 50, message = "invoice_no must not exceed 50 characters")
@@ -51,7 +55,37 @@ public record InvoiceIngestItem(
         LocalDateTime issueDateTime,
         LocalDateTime dueDateTime,
 
-        @Size(max = 500, message = "note must not exceed 500 characters")
-        String note
+        @Size(max = 2000, message = "note must not exceed 2000 characters")
+        String note,
+
+        @Size(max = 200, message = "seller_name_kh must not exceed 200 characters") String sellerNameKh,
+        @Size(max = 500, message = "seller_address must not exceed 500 characters") String sellerAddress,
+        @Size(max = 500, message = "seller_address_kh must not exceed 500 characters") String sellerAddressKh,
+        @Size(max = 100, message = "seller_phone must not exceed 100 characters") String sellerPhone,
+        @Size(max = 200, message = "customer_name_kh must not exceed 200 characters") String customerNameKh,
+        @Size(max = 500, message = "customer_address must not exceed 500 characters") String customerAddress,
+        @Size(max = 500, message = "customer_address_kh must not exceed 500 characters") String customerAddressKh,
+        @Size(max = 200, message = "customer_phone must not exceed 200 characters") String customerPhone,
+
+        @Positive(message = "exchange_rate must be positive")
+        @Digits(integer = 15, fraction = 4, message = "exchange_rate allows at most 4 decimal places")
+        BigDecimal exchangeRate,
+
+        @DecimalMin(value = "0", message = "vat_rate must not be negative")
+        @DecimalMax(value = "100", message = "vat_rate must not exceed 100")
+        @Digits(integer = 3, fraction = 2, message = "vat_rate allows at most 2 decimal places")
+        BigDecimal vatRate,
+
+        @Size(max = 200, message = "payment_bank_name must not exceed 200 characters") String paymentBankName,
+        @Size(max = 100, message = "payment_account_no must not exceed 100 characters") String paymentAccountNo,
+        @Size(max = 200, message = "payment_account_name must not exceed 200 characters") String paymentAccountName,
+        @Size(max = 1000, message = "khqr must not exceed 1000 characters") String khqr,
+
+        @Size(max = 500, message = "verification_url must not exceed 500 characters")
+        @Pattern(regexp = "^https?://\\S+$", message = "verification_url must be an http(s) URL")
+        String verificationUrl,
+
+        @Valid @Size(max = 200, message = "items allows at most 200 lines")
+        List<InvoiceIngestLine> items
 ) {
 }

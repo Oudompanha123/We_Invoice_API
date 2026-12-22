@@ -9,6 +9,10 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
+import com.spring.app.service.client.ClientDocumentService;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -34,5 +38,17 @@ public class InvoiceController extends AbstractRestController {
             @RequestParam(name = "sort_columns", required = false) String sortColumns) {
         return ok(invoiceService.list(CurrentUser.get(), startDate, endDate, erpSystem,
                 pageNumber, pageSize, searchValue, sortColumns));
+    }
+
+    @Operation(summary = "Tax invoice PDF (WINV-0200)", description = "Opened by clicking an invoice number")
+    @GetMapping(value = "/{id}/pdf", produces = MediaType.APPLICATION_PDF_VALUE)
+    public ResponseEntity<byte[]> pdf(@PathVariable Long id) {
+        ClientDocumentService.Pdf pdf = invoiceService.pdf(CurrentUser.get(), id);
+        return ResponseEntity.ok()
+                .contentType(MediaType.APPLICATION_PDF)
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        ContentDisposition.inline().filename(pdf.fileName()).build().toString())
+                .header(HttpHeaders.CACHE_CONTROL, "no-store")
+                .body(pdf.content());
     }
 }

@@ -2,12 +2,12 @@ package com.spring.app.service.pdf;
 
 import com.spring.app.domain.erp.ErpSystem;
 import com.spring.app.domain.invoice.Invoice;
+import com.spring.app.domain.invoice.InvoiceLine;
 import com.spring.app.enums.InvoiceStatus;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.cos.COSName;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDResources;
-import org.apache.pdfbox.pdmodel.font.PDFont;
 import org.apache.pdfbox.rendering.PDFRenderer;
 import org.junit.jupiter.api.Test;
 
@@ -28,34 +28,63 @@ class InvoicePdfRendererTest {
 
     private static final Path PREVIEW = Path.of("build", "pdf-preview");
 
-    private final InvoicePdfRenderer renderer = new InvoicePdfRenderer(new KhmerFonts());
+    private final InvoicePdfRenderer renderer = new InvoicePdfRenderer(new FontLibrary());
 
-    private static Invoice invoice(String erpName, String seller, String customer, String note) {
-        ErpSystem erp = ErpSystem.builder().systemName(erpName).companyName("x").vatTin("K001").build();
-        return Invoice.builder()
-                .erpSystem(erp)
-                .invoiceNo("INV-KH-001")
-                .einvoiceId("EI-0001")
-                .invoiceDate(LocalDate.of(2026, 12, 22))
-                .issueDateTime(LocalDateTime.of(2026, 12, 22, 9, 30))
-                .sellerName(seller)
-                .sellerTaxId("K001-901234567")
-                .customerName(customer)
-                .customerTaxId("K002-112233445")
-                .amount(new BigDecimal("440000"))
-                .vatAmount(new BigDecimal("40000"))
-                .currencyCode("KHR")
-                .status(InvoiceStatus.values()[0])
-                .note(note)
-                .build();
+    private static InvoiceLine line(String description, String qty, String unit, String amount) {
+        return InvoiceLine.builder().description(description).quantity(new BigDecimal(qty))
+                .unitPrice(new BigDecimal(unit)).discount(BigDecimal.ZERO).amount(new BigDecimal(amount)).build();
     }
 
-    private static List<String> fontNames(PDDocument doc) throws IOException {
+    /** The sample data of the Figma "Sample Invoice_Template". */
+    static Invoice figmaSample() {
+        Invoice inv = Invoice.builder()
+                .erpSystem(ErpSystem.builder().systemName("WABOOKS").companyName("x").vatTin("L000-000000000").build())
+                .invoiceNo("AB2024030011")
+                .einvoiceId("1ya21us3dh2xususdhj3")
+                .invoiceDate(LocalDate.of(2024, 3, 14))
+                .issueDateTime(LocalDateTime.of(2024, 3, 14, 9, 0))
+                .dueDateTime(LocalDateTime.of(2024, 3, 14, 23, 59))
+                .sellerName("CAMBODIAN SECURITY COPS CO., LTD")
+                .sellerNameKh("ខេមបូឌាន ស៊ីឃ្យូរឹធី ខប")
+                .sellerTaxId("L000-000000000")
+                .sellerAddressKh("ផ្ទះលេខ 705 TK24   ផ្លូវ 315 សង្កាត់ បឹងកក់ទី 2 ខណ្ឌ ទួលគោក រាជធានីភ្នំពេញ")
+                .sellerAddress("#705 TK24, St.315, Sangkat Boeng kok 2, Khan Toulkork, Phnom Penh, Cambodia")
+                .sellerPhone("85523969097")
+                .customerName("K.O.S.I.G.N CAMBODIA Investment Co.,Ltd")
+                .customerNameKh("ខេ.អូ.អេស.អាយ.ជី.អិន (ខេមបូឌា) អ៊ិនវេសមេន")
+                .customerAddressKh("អគារលេខ សេ១៦៨ ជាន់ទី២ (Unit C&D) មហាវិថីសហព័ន្ធរុស្ស៊ (#110)")
+                .customerAddress("Russian Federation Blvd. (#110, Sangkat Toeuk Thla")
+                .customerPhone("85593943934")
+                .customerTaxId("L000-000000000")
+                .amount(new BigDecimal("1922.34"))
+                .vatAmount(new BigDecimal("174.76"))
+                .currencyCode("USD")
+                .exchangeRate(new BigDecimal("4090"))
+                .status(InvoiceStatus.values()[0])
+                .paymentBankName("Phnom Penh Commercial Bank")
+                .paymentAccountNo("0-000-0000000-0")
+                .paymentAccountName("Krong Kampuchea")
+                .khqr("00020101021229180014krong@ppcb5204599953038405405"
+                        + "44.905802KH5915Krong Kampuchea6010Phnom Penh6304ABCD")
+                .verificationUrl("https://verify.e-invoice.gov.kh/1ya21us3dh2xususdhj3")
+                .note("- Team Leader = $310/month (12hours)\n"
+                        + "- Ordinary Guard (Male) = $290/month (12hours)\n"
+                        + "      * A Shift - 06 : 00 ~ 18 : 00 (12 hours) | * C Shift - 06 : 00 ~ 18 : 00 (12 hours)")
+                .build();
+        inv.replaceLines(new ArrayList<>(List.of(
+                line("A Shift / វេនថ្ងៃ\n- Ordinary Guard (Male)", "4", "9.35", "1160.00"),
+                line("C Shift / វេនយប់\n- Ordinary Guard (Male)\n"
+                        + "      *Service overtime on May, 2023 =30hours ($1.5/hour) =$45.00\n"
+                        + "      *Cut Payment on Sunday (May-2024)", "2", "9.35", "625.00"),
+                line("Ordinary Guard (Female)", "1", "9.35", "37.42"))));
+        return inv;
+    }
+
+    private static List<String> fontNames(PDDocument doc, int page) throws IOException {
         List<String> names = new ArrayList<>();
-        PDResources resources = doc.getPage(0).getResources();
+        PDResources resources = doc.getPage(page).getResources();
         for (COSName name : resources.getFontNames()) {
-            PDFont font = resources.getFont(name);
-            names.add(font.getName());
+            names.add(resources.getFont(name).getName());
         }
         return names;
     }
@@ -64,43 +93,56 @@ class InvoicePdfRendererTest {
         Files.createDirectories(PREVIEW);
         Files.write(PREVIEW.resolve(name + ".pdf"), pdf);
         try (PDDocument doc = Loader.loadPDF(pdf)) {
-            ImageIO.write(new PDFRenderer(doc).renderImageWithDPI(0, 110), "png", PREVIEW.resolve(name + ".png").toFile());
+            for (int i = 0; i < doc.getNumberOfPages(); i++) {
+                ImageIO.write(new PDFRenderer(doc).renderImageWithDPI(i, 140), "png",
+                        PREVIEW.resolve(name + "-p" + (i + 1) + ".png").toFile());
+            }
         }
     }
 
     @Test
-    void khmerTextIsDrawnWithTheEmbeddedKhmerFont() throws IOException {
-        byte[] pdf = renderer.render(invoice("ERP ខ្មែរ",
-                "ក្រុមហ៊ុន ពាណិជ្ជកម្ម ខ្មែរ ឯ.ក",
-                "សុខ ដារ៉ា (Sok Dara)",
-                "Payment for សេវាកម្ម ថែទាំ ខែធ្នូ ឆ្នាំ២០២៦"));
-        preview("invoice-khmer", pdf);
+    void rendersTheFigmaSampleOnOnePageWithSubsetFonts() throws IOException {
+        byte[] pdf = renderer.render(figmaSample());
+        preview("tax-invoice", pdf);
 
         assertThat(new String(pdf, 0, 5, StandardCharsets.US_ASCII)).isEqualTo("%PDF-");
         try (PDDocument doc = Loader.loadPDF(pdf)) {
-            assertThat(fontNames(doc)).anyMatch(n -> n.contains("NotoSansKhmer"));
-            // Every Khmer run is tagged with its original text for copy and search
+            assertThat(doc.getNumberOfPages()).isEqualTo(1);
+            assertThat(fontNames(doc, 0)).anyMatch(n -> n.contains("Inter")).anyMatch(n -> n.contains("NotoSerifKhmer"));
             String content = new String(doc.getPage(0).getContents().readAllBytes(), StandardCharsets.ISO_8859_1);
             assertThat(content).contains("/ActualText");
-            // No fallback question marks: the Latin parts were the only Helvetica text
-            assertThat(content).doesNotContain("(?");
         }
+        // Subsetting keeps the file small despite 9 font files of ~150-420 KB
+        assertThat(pdf.length).isLessThan(250_000);
     }
 
     @Test
-    void latinOnlyInvoicesDoNotEmbedTheKhmerFont() throws IOException {
-        byte[] pdf = renderer.render(invoice("Odoo", "Acme Trading Co., Ltd.", "Sok Dara", null));
-        preview("invoice-latin", pdf);
+    void minimalInvoiceStillRenders() throws IOException {
+        Invoice inv = Invoice.builder()
+                .erpSystem(ErpSystem.builder().systemName("Odoo").build())
+                .invoiceNo("INV-1").invoiceDate(LocalDate.of(2026, 12, 22))
+                .sellerName("Acme Trading Co., Ltd.").customerName("Sok Dara")
+                .amount(new BigDecimal("110")).vatAmount(new BigDecimal("10")).currencyCode("KHR")
+                .status(InvoiceStatus.values()[0]).build();
+        byte[] pdf = renderer.render(inv);
+        preview("tax-invoice-minimal", pdf);
         try (PDDocument doc = Loader.loadPDF(pdf)) {
-            assertThat(fontNames(doc)).noneMatch(n -> n.contains("NotoSansKhmer"));
+            assertThat(doc.getNumberOfPages()).isEqualTo(1);
         }
-        assertThat(pdf.length).isLessThan(20_000);
     }
 
     @Test
-    void splitsTextIntoKhmerAndOtherRuns() {
-        assertThat(PdfTextWriter.runs("Pay សេវា (Dec)"))
-                .extracting(Object::toString)
-                .containsExactly("Run[text=Pay , khmer=false]", "Run[text=សេវា, khmer=true]", "Run[text= (Dec), khmer=false]");
+    void longItemListsContinueOnANewPage() throws IOException {
+        Invoice inv = figmaSample();
+        List<InvoiceLine> many = new ArrayList<>();
+        for (int i = 0; i < 40; i++) {
+            many.add(line("Item " + (i + 1) + " / ទំនិញ\n- detail line", "1", "1.00", "1.00"));
+        }
+        inv.replaceLines(many);
+        byte[] pdf = renderer.render(inv);
+        preview("tax-invoice-long", pdf);
+        try (PDDocument doc = Loader.loadPDF(pdf)) {
+            assertThat(doc.getNumberOfPages()).isGreaterThan(1);
+        }
     }
 }

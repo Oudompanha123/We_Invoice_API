@@ -8,6 +8,8 @@ import com.spring.app.exception.BusinessException;
 import com.spring.app.helper.CurrentUser;
 import com.spring.app.payload.invoice.InvoiceListResponse;
 import com.spring.app.payload.invoice.InvoiceResponse;
+import com.spring.app.service.client.ClientDocumentService;
+import com.spring.app.service.pdf.InvoicePdfRenderer;
 import com.spring.app.util.PageParams;
 import com.spring.app.util.SortUtils;
 import jakarta.persistence.criteria.Fetch;
@@ -55,6 +57,17 @@ public class InvoiceService {
     private static final int MAX_RANGE_DAYS = 366;
 
     private final InvoiceRepository invoiceRepository;
+    private final InvoicePdfRenderer pdfRenderer;
+
+    /** The tax invoice PDF. A company login sees only its own invoices; others look missing. */
+    @Transactional(readOnly = true)
+    public ClientDocumentService.Pdf pdf(CurrentUser me, Long id) {
+        Invoice invoice = (me.sysAdmin()
+                ? invoiceRepository.findById(id)
+                : invoiceRepository.findByIdAndErpSystemOwnerUserId(id, me.userId()))
+                .orElseThrow(() -> BusinessException.notFound("Invoice", id));
+        return new ClientDocumentService.Pdf(InvoicePdfRenderer.fileName(invoice), pdfRenderer.render(invoice));
+    }
 
     @Transactional(readOnly = true)
     public InvoiceListResponse list(CurrentUser me, String startDate, String endDate, String erpSystem,

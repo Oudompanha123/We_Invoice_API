@@ -50,6 +50,7 @@ public class DataInitializer implements ApplicationRunner {
     @Transactional
     public void run(ApplicationArguments args) {
         relaxUserEmailColumn();
+        widenInvoiceNoteColumn();
 
         Role sysAdmin = ensureRole(RoleName.SYS_ADMIN, "We-Invoice system administrator: manages all ERP systems");
         ensureRole(RoleName.USER, "Company login: sees its own ERP systems and invoices");
@@ -124,6 +125,11 @@ public class DataInitializer implements ApplicationRunner {
                 log.info("Registered open-api client '{}'", c.clientId());
             }
         }
+    }
+
+    /** invoices.note grew from 500 to 2000 characters; ddl-auto=update never widens a column. */
+    private void widenInvoiceNoteColumn() {
+        jdbcTemplate.execute("ALTER TABLE invoices ALTER COLUMN note SET DATA TYPE varchar(2000)");
     }
 
     private Role ensureRole(String name, String description) {

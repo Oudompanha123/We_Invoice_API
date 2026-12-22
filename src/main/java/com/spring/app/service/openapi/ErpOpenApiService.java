@@ -3,6 +3,7 @@ package com.spring.app.service.openapi;
 import com.spring.app.domain.erp.ErpSystem;
 import com.spring.app.domain.erp.ErpSystemRepository;
 import com.spring.app.domain.invoice.Invoice;
+import com.spring.app.domain.invoice.InvoiceLine;
 import com.spring.app.domain.invoice.InvoiceRepository;
 import com.spring.app.enums.Status;
 import com.spring.app.exception.BusinessException;
@@ -18,6 +19,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
+import java.math.BigDecimal;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -123,6 +125,38 @@ public class ErpOpenApiService {
         invoice.setIssueDateTime(item.issueDateTime());
         invoice.setDueDateTime(item.dueDateTime());
         invoice.setNote(trim(item.note()));
+        invoice.setSellerNameKh(trim(item.sellerNameKh()));
+        invoice.setSellerAddress(trim(item.sellerAddress()));
+        invoice.setSellerAddressKh(trim(item.sellerAddressKh()));
+        invoice.setSellerPhone(trim(item.sellerPhone()));
+        invoice.setCustomerNameKh(trim(item.customerNameKh()));
+        invoice.setCustomerAddress(trim(item.customerAddress()));
+        invoice.setCustomerAddressKh(trim(item.customerAddressKh()));
+        invoice.setCustomerPhone(trim(item.customerPhone()));
+        invoice.setExchangeRate(item.exchangeRate());
+        invoice.setVatRate(item.vatRate());
+        invoice.setPaymentBankName(trim(item.paymentBankName()));
+        invoice.setPaymentAccountNo(trim(item.paymentAccountNo()));
+        invoice.setPaymentAccountName(trim(item.paymentAccountName()));
+        invoice.setKhqr(trim(item.khqr()));
+        invoice.setVerificationUrl(trim(item.verificationUrl()));
+        if (item.items() != null) {
+            invoice.replaceLines(item.items().stream().map(ErpOpenApiService::toLine).toList());
+        }
+    }
+
+    private static InvoiceLine toLine(InvoiceIngestLine l) {
+        BigDecimal discount = l.discount() == null ? BigDecimal.ZERO : l.discount();
+        BigDecimal amount = l.amount() != null ? l.amount()
+                : l.quantity().multiply(l.unitPrice()).subtract(discount).max(BigDecimal.ZERO)
+                        .setScale(2, java.math.RoundingMode.HALF_UP);
+        return InvoiceLine.builder()
+                .description(l.description().strip())
+                .quantity(l.quantity())
+                .unitPrice(l.unitPrice())
+                .discount(discount)
+                .amount(amount)
+                .build();
     }
 
     private static String trim(String value) {

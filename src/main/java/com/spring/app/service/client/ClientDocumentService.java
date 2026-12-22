@@ -51,8 +51,7 @@ public class ClientDocumentService {
         // Another company's invoice looks the same as a missing one
         Invoice invoice = invoiceRepository.findByIdAndErpSystemOwnerUserId(id, connection.getUser().getUserId())
                 .orElseThrow(() -> BusinessException.notFound("Document", documentId));
-        String fileName = "invoice-" + invoice.getInvoiceNo().replaceAll("[^A-Za-z0-9._-]", "_") + ".pdf";
-        return new Pdf(fileName, pdfRenderer.render(invoice));
+        return new Pdf(InvoicePdfRenderer.fileName(invoice), pdfRenderer.render(invoice));
     }
 
     private static DocumentItem toItem(Invoice i) {
