@@ -1,5 +1,9 @@
 package com.spring.app.controller.bo;
 
+import com.spring.app.payload.webhook.WebhookDeliveryResponse;
+import com.spring.app.payload.webhook.WebhookTestResponse;
+import com.spring.app.service.webhook.WebhookService;
+
 import com.spring.app.common.AbstractRestController;
 import com.spring.app.common.ApiResponse;
 import com.spring.app.helper.CurrentUser;
@@ -24,6 +28,7 @@ import java.util.List;
 public class ErpSystemController extends AbstractRestController {
 
     private final ErpSystemService erpSystemService;
+    private final WebhookService webhookService;
 
     @Operation(summary = "List ERP systems (ERPS-0400)",
             description = "erp_system filters by system name; sort_columns is 'columnId:asc|desc'")
@@ -62,6 +67,34 @@ public class ErpSystemController extends AbstractRestController {
     public ResponseEntity<ApiResponse<ErpSystemResponse>> update(@PathVariable Long id,
                                                                  @Valid @RequestBody ErpSystemUpdateRequest request) {
         return ok(erpSystemService.update(CurrentUser.get(), id, request), "ERP system updated");
+    }
+
+    @Operation(summary = "New API key / webhook signing key (ERPS-0700)",
+            description = "Webhooks are signed with the API key; the previous key stops matching at once")
+    @PostMapping("/{id}/api-key/regenerate")
+    public ResponseEntity<ApiResponse<ErpSystemResponse>> regenerateSigningKey(@PathVariable Long id) {
+        return ok(erpSystemService.regenerateSigningKey(CurrentUser.get(), id), "API key regenerated");
+    }
+
+    @Operation(summary = "Send a test webhook (ERPS-0800)",
+            description = "POSTs a signed ping to the Webhook URL now and returns what the ERP answered")
+    @PostMapping("/{id}/webhook/test")
+    public ResponseEntity<ApiResponse<WebhookTestResponse>> testWebhook(@PathVariable Long id) {
+        return ok(webhookService.sendTest(erpSystemService.findVisible(CurrentUser.get(), id)));
+    }
+
+    @Operation(summary = "Recent webhook deliveries (ERPS-0900)", description = "The latest 20, newest first")
+    @GetMapping("/{id}/webhook/deliveries")
+    public ResponseEntity<ApiResponse<List<WebhookDeliveryResponse>>> webhookDeliveries(@PathVariable Long id) {
+        return ok(webhookService.recentDeliveries(erpSystemService.findVisible(CurrentUser.get(), id)));
+    }
+
+    @Operation(summary = "Retry a failed webhook delivery (ERPS-1000)")
+    @PostMapping("/{id}/webhook/deliveries/{deliveryId}/retry")
+    public ResponseEntity<ApiResponse<WebhookDeliveryResponse>> retryWebhook(@PathVariable Long id,
+                                                                             @PathVariable Long deliveryId) {
+        return ok(webhookService.retry(erpSystemService.findVisible(CurrentUser.get(), id), deliveryId),
+                "Delivery queued again");
     }
 
     @Operation(summary = "Delete an ERP system (ERPS-0500)", description = "SYS_ADMIN only")

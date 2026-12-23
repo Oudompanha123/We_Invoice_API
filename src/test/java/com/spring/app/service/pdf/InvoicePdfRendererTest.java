@@ -28,7 +28,7 @@ class InvoicePdfRendererTest {
 
     private static final Path PREVIEW = Path.of("build", "pdf-preview");
 
-    private final InvoicePdfRenderer renderer = new InvoicePdfRenderer(new FontLibrary());
+    private final InvoicePdfRenderer renderer = new InvoicePdfRenderer(new FontLibrary(), new com.spring.app.service.khqr.KhqrService());
 
     private static InvoiceLine line(String description, String qty, String unit, String amount) {
         return InvoiceLine.builder().description(description).quantity(new BigDecimal(qty))
@@ -114,6 +114,52 @@ class InvoicePdfRendererTest {
         }
         // Subsetting keeps the file small despite 9 font files of ~150-420 KB
         assertThat(pdf.length).isLessThan(250_000);
+    }
+
+    @Test
+    void khqrIsGeneratedFromTheBakongAccountWhenTheErpSendsNone() throws Exception {
+        Invoice inv = figmaSample();
+        inv.setKhqr(null);
+        inv.setBakongAccountId("krong@ppcb");
+        inv.setCreatedAt(java.time.Instant.parse("2024-03-14T09:00:00Z")); // fixes the code's timestamp
+        String expected = new com.spring.app.service.khqr.KhqrService().payloadFor(inv);
+        assertThat(com.spring.app.service.khqr.KhqrGenerator.hasValidCrc(expected)).isTrue();
+        assertThat(expected).contains("krong@ppcb").contains("1922.34").contains(inv.getInvoiceNo());
+
+        assertThat(decodeQrCodes(renderer.render(inv))).contains(expected);
+    }
+
+    private static java.util.List<String> decodeQrCodes(byte[] pdf) throws Exception {
+        java.awt.image.BufferedImage page;
+        try (PDDocument doc = Loader.loadPDF(pdf)) {
+            page = new PDFRenderer(doc).renderImageWithDPI(0, 300);
+        }
+        int w = page.getWidth(), h = page.getHeight();
+        int[] pixels = page.getRGB(0, 0, w, h, null, 0, w);
+        var bitmap = new com.google.zxing.BinaryBitmap(new com.google.zxing.common.HybridBinarizer(
+                new com.google.zxing.RGBLuminanceSource(w, h, pixels)));
+        var found = new com.google.zxing.multi.qrcode.QRCodeMultiReader().decodeMultiple(bitmap,
+                java.util.Map.of(com.google.zxing.DecodeHintType.TRY_HARDER, true));
+        java.util.List<String> texts = java.util.Arrays.stream(found).map(com.google.zxing.Result::getText).toList();
+        return texts;
+    }
+
+    @Test
+    void bothQrCodesStillScanWithTheKhqrCurrencyBadge() throws Exception {
+        Invoice sample = figmaSample();
+        byte[] pdf = renderer.render(sample);
+        java.awt.image.BufferedImage page;
+        try (PDDocument doc = Loader.loadPDF(pdf)) {
+            page = new PDFRenderer(doc).renderImageWithDPI(0, 200);
+        }
+        int w = page.getWidth(), h = page.getHeight();
+        int[] pixels = page.getRGB(0, 0, w, h, null, 0, w);
+        var bitmap = new com.google.zxing.BinaryBitmap(new com.google.zxing.common.HybridBinarizer(
+                new com.google.zxing.RGBLuminanceSource(w, h, pixels)));
+        var found = new com.google.zxing.multi.qrcode.QRCodeMultiReader().decodeMultiple(bitmap,
+                java.util.Map.of(com.google.zxing.DecodeHintType.TRY_HARDER, true));
+        assertThat(java.util.Arrays.stream(found).map(com.google.zxing.Result::getText))
+                .containsExactlyInAnyOrder(sample.getKhqr(), sample.getVerificationUrl());
     }
 
     @Test

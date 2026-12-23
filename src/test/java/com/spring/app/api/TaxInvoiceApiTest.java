@@ -101,6 +101,39 @@ class TaxInvoiceApiTest extends IntegrationTestBase {
     }
 
     @Test
+    void companySetsItsBakongAccountForGeneratedKhqr() throws Exception {
+        Company company = registerCompany();
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .patch("/api/bo/v1/erp-system/" + company.erpId())
+                        .header("Authorization", bearer(company.token()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json(Map.of("bakong_account_id", "acme@ppcb", "khqr_city", "Siem Reap"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.bakong_account_id").value("acme@ppcb"))
+                .andExpect(jsonPath("$.data.khqr_city").value("Siem Reap"));
+
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .patch("/api/bo/v1/erp-system/" + company.erpId())
+                        .header("Authorization", bearer(company.token()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json(Map.of("bakong_account_id", "not an account"))))
+                .andExpect(status().isBadRequest());
+
+        // An invoice without khqr still renders (with the generated code)
+        String erp = erpToken(generateApiKey(company));
+        Map<String, Object> inv = taxInvoice("KHQR-001");
+        inv.remove("khqr");
+        pushInvoices(erp, List.of(inv)).andExpect(status().isOk());
+        mvc.perform(get("/api/bo/v1/invoices/" + invoiceId(company, "KHQR-001") + "/pdf")
+                        .header("Authorization", bearer(company.token())))
+                .andExpect(status().isOk());
+
+        Map<String, Object> bad = taxInvoice("KHQR-002");
+        bad.put("bakong_account_id", "missing-at-sign");
+        pushInvoices(erp, List.of(bad)).andExpect(status().isBadRequest());
+    }
+
+    @Test
     void invalidTaxInvoiceFieldsAreRejected() throws Exception {
         Company company = registerCompany();
         String erp = erpToken(generateApiKey(company));

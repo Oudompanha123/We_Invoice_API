@@ -39,6 +39,7 @@ public class DataInitializer implements ApplicationRunner {
     private final JdbcTemplate jdbcTemplate;
     private final ApiClientRepository apiClientRepository;
     private final OpenApiClientsProperties openApiClients;
+    private final com.spring.app.domain.erp.ErpSystemRepository erpSystemRepository;
 
     @Value("${app.bootstrap.admin-username:admin}")
     private String adminUsername;
@@ -51,6 +52,8 @@ public class DataInitializer implements ApplicationRunner {
     public void run(ApplicationArguments args) {
         relaxUserEmailColumn();
         widenInvoiceNoteColumn();
+        migrateLegacyInvoiceStatuses();
+        ensureApiKeys();
 
         Role sysAdmin = ensureRole(RoleName.SYS_ADMIN, "We-Invoice system administrator: manages all ERP systems");
         ensureRole(RoleName.USER, "Company login: sees its own ERP systems and invoices");
@@ -130,6 +133,37 @@ public class DataInitializer implements ApplicationRunner {
     /** invoices.note grew from 500 to 2000 characters; ddl-auto=update never widens a column. */
     private void widenInvoiceNoteColumn() {
         jdbcTemplate.execute("ALTER TABLE invoices ALTER COLUMN note SET DATA TYPE varchar(2000)");
+    }
+
+    /**
+     * Invoices now have three statuses (IN_PROCESS, VALID, PAID). Rows saved with the earlier ones are
+     * mapped once: accepted ones count as validated, the rest as still being processed.
+     */
+    private void migrateLegacyInvoiceStatuses() {
+        // Only PostgreSQL (dev/prod) has rows from before; the H2 test database is created with the three values
+        String product = jdbcTemplate.execute((java.sql.Connection c) -> c.getMetaData().getDatabaseProductName());
+        if (product == null || !product.toLowerCase(java.util.Locale.ROOT).contains("postgres")) {
+            return;
+        }
+        int valid = jdbcTemplate.update(
+                "UPDATE invoices SET status = 'VALID' WHERE status IN ('ACCEPTED', 'CONDITIONALLY_ACCEPTED')");
+        int inProcess = jdbcTemplate.update(
+                "UPDATE invoices SET status = 'IN_PROCESS' WHERE status IN ('DELIVERED', 'ACKNOWLEDGED', 'UNDER_QUERY', 'REJECTED')");
+        if (valid + inProcess > 0) {
+            log.info("Invoice statuses migrated: {} to VALID, {} to IN_PROCESS", valid, inProcess);
+        }
+        // Hibernate's check constraint from the old enum still allows the old values; replace it with the three
+        jdbcTemplate.execute("ALTER TABLE invoices DROP CONSTRAINT IF EXISTS invoices_status_check");
+        jdbcTemplate.execute("ALTER TABLE invoices ADD CONSTRAINT invoices_status_check "
+                + "CHECK (status IN ('IN_PROCESS', 'VALID', 'PAID'))");
+    }
+
+    /** Every ERP system needs an API key: webhooks to it are signed with it. */
+    private void ensureApiKeys() {
+        var missing = erpSystemRepository.findAllActiveWithoutApiKey();
+        missing.forEach(e -> e.setApiKey(SecretGenerator.token(32)));
+        erpSystemRepository.saveAll(missing);
+        if (!missing.isEmpty()) log.info("Created API keys for {} ERP system(s)", missing.size());
     }
 
     private Role ensureRole(String name, String description) {

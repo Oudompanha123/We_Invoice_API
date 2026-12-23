@@ -26,7 +26,9 @@ public class InvoiceController extends AbstractRestController {
     private final InvoiceService invoiceService;
 
     @Operation(summary = "List invoices (WINV-0100)",
-            description = "Dates are yyyy-MM-dd (inclusive); erp_system is an ERP system id; page_number is 0-based")
+            description = "Dates are yyyy-MM-dd (inclusive); erp_system is an ERP system id; page_number is 0-based; "
+                    + "direction is all (default), sent (seller TIN = the ERP system's TIN) or inbox (customer TIN = it). "
+                    + "counts holds the totals for the All / Inbox / Sent tabs.")
     @GetMapping
     public ResponseEntity<ApiResponse<InvoiceListResponse>> list(
             @RequestParam(name = "start_date", required = false) String startDate,
@@ -35,9 +37,10 @@ public class InvoiceController extends AbstractRestController {
             @RequestParam(name = "page_number", required = false) Integer pageNumber,
             @RequestParam(name = "page_size", required = false) Integer pageSize,
             @RequestParam(name = "search_value", required = false) String searchValue,
-            @RequestParam(name = "sort_columns", required = false) String sortColumns) {
+            @RequestParam(name = "sort_columns", required = false) String sortColumns,
+            @RequestParam(name = "direction", required = false) String direction) {
         return ok(invoiceService.list(CurrentUser.get(), startDate, endDate, erpSystem,
-                pageNumber, pageSize, searchValue, sortColumns));
+                pageNumber, pageSize, searchValue, sortColumns, direction));
     }
 
     @Operation(summary = "Tax invoice PDF (WINV-0200)", description = "Opened by clicking an invoice number")

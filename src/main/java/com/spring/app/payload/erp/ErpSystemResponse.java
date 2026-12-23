@@ -11,6 +11,10 @@ public record ErpSystemResponse(
         String clientId,
         String clientSecret,
         String status,
-        String registerDate
+        String registerDate,
+        String bakongAccountId,
+        String khqrMerchantId,
+        String khqrAcquiringBank,
+        String khqrCity
 ) {
 }

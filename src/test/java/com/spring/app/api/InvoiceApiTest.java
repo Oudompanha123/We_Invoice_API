@@ -87,16 +87,59 @@ class InvoiceApiTest extends IntegrationTestBase {
     }
 
     @Test
+    void inboxAndSentTabsSplitInvoicesByTheCompanysTin() throws Exception {
+        Seeded s = seeded(); // INV-001, INV-002: seller defaults to the company -> Sent
+        Map<String, Object> received = invoice("BILL-900", "2026-12-05", 75, "USD", "VALID");
+        received.put("seller_name", "Supplier Co.");
+        received.put("seller_tax_id", "L001-999999999");
+        received.put("customer_tax_id", s.company().vatTin());
+        pushInvoices(s.erpToken(), List.of(received)).andExpect(status().isOk());
+
+        String[] december = {"start_date", "2026-12-01", "end_date", "2026-12-31"};
+        JsonNode all = list(s.company().token(), december);
+        assertThat(invoiceNos(all)).containsExactly("INV-002", "BILL-900", "INV-001");
+        assertThat(all.path("counts").path("all").asLong()).isEqualTo(3);
+        assertThat(all.path("counts").path("inbox").asLong()).isEqualTo(1);
+        assertThat(all.path("counts").path("sent").asLong()).isEqualTo(2);
+
+        JsonNode inbox = list(s.company().token(), "start_date", "2026-12-01", "end_date", "2026-12-31", "direction", "inbox");
+        assertThat(invoiceNos(inbox)).containsExactly("BILL-900");
+        assertThat(inbox.path("counts").path("all").asLong()).isEqualTo(3);
+
+        JsonNode sent = list(s.company().token(), "start_date", "2026-12-01", "end_date", "2026-12-31", "direction", "SENT");
+        assertThat(invoiceNos(sent)).containsExactly("INV-002", "INV-001");
+
+        mvc.perform(get("/api/bo/v1/invoices").header("Authorization", bearer(s.company().token()))
+                        .param("direction", "outbox"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void pushingTheSameInvoiceNoUpdatesIt() throws Exception {
         Seeded s = seeded();
-        pushInvoices(s.erpToken(), List.of(invoice("INV-002", "2026-12-10", 400000, "KHR", "ACCEPTED")))
+        pushInvoices(s.erpToken(), List.of(invoice("INV-002", "2026-12-10", 400000, "KHR", "Paid")))
                 .andExpect(jsonPath("$.data.created").value(0))
                 .andExpect(jsonPath("$.data.updated").value(1));
 
         JsonNode data = list(s.company().token(), "start_date", "2026-11-01", "end_date", "2026-12-31",
                 "search_value", "INV-002");
         assertThat(data.path("invoices")).hasSize(1);
-        assertThat(data.path("invoices").get(0).path("status").asText()).isEqualTo("ACCEPTED");
+        assertThat(data.path("invoices").get(0).path("status").asText()).isEqualTo("PAID");
+    }
+
+    @Test
+    void onlyTheThreeStatusesAreAccepted() throws Exception {
+        Company company = registerCompany();
+        String erp = erpToken(generateApiKey(company));
+        // "In Progress" as shown in the UI is accepted too
+        pushInvoices(erp, List.of(invoice("ST-1", "2026-12-10", 1, "USD", "In Progress")))
+                .andExpect(status().isOk());
+        JsonNode data = list(company.token(), "start_date", "2026-12-01", "end_date", "2026-12-31");
+        assertThat(data.path("invoices").get(0).path("status").asText()).isEqualTo("IN_PROCESS");
+
+        pushInvoices(erp, List.of(invoice("ST-2", "2026-12-10", 1, "USD", "ACCEPTED")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status.message").value(org.hamcrest.Matchers.containsString("IN_PROCESS, VALID or PAID")));
     }
 
     @Test
@@ -111,6 +154,13 @@ class InvoiceApiTest extends IntegrationTestBase {
         assertThat(invoiceNos(list(token, "start_date", "2026-11-01", "end_date", "2026-12-31",
                 "search_value", "vanna", "erp_system", String.valueOf(s.company().erpId()))))
                 .containsExactly("INV-002");
+
+        // The search box also matches the Product ID (ERP system name) and the E-Invoice ID, any case
+        assertThat(invoiceNos(list(token, "start_date", "2026-11-01", "end_date", "2026-12-31",
+                "search_value", s.company().systemName().toLowerCase())))
+                .containsExactly("INV-002", "INV-001", "INV-003");
+        assertThat(invoiceNos(list(token, "start_date", "2026-11-01", "end_date", "2026-12-31",
+                "search_value", "ei-aaa"))).containsExactly("INV-001");
 
         JsonNode page = list(token, "start_date", "2026-11-01", "end_date", "2026-12-31",
                 "page_size", "2", "page_number", "1");

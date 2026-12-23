@@ -23,6 +23,13 @@ public interface ErpSystemRepository extends JpaRepository<ErpSystem, Long>, Jpa
     @Query("select e from ErpSystem e where e.status = 'ACTIVE' order by e.systemName")
     List<ErpSystem> findAllActive();
 
+    /** Active ERP systems of the companies with these tax IDs (receivers of invoice.received webhooks) */
+    @Query("select e from ErpSystem e join fetch e.owner where e.status = 'ACTIVE' and e.vatTin in ?1")
+    List<ErpSystem> findAllActiveByVatTinIn(java.util.Collection<String> vatTins);
+
+    @Query("select e from ErpSystem e where e.status = 'ACTIVE' and e.apiKey is null")
+    List<ErpSystem> findAllActiveWithoutApiKey();
+
     @Query("select e from ErpSystem e where e.status = 'ACTIVE' and e.owner.userId = ?1 order by e.systemName")
     List<ErpSystem> findAllActiveByOwner(Long ownerUserId);
 }

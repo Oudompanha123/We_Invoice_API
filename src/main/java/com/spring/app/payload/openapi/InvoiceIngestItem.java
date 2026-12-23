@@ -81,6 +81,11 @@ public record InvoiceIngestItem(
         @Size(max = 200, message = "payment_account_name must not exceed 200 characters") String paymentAccountName,
         @Size(max = 1000, message = "khqr must not exceed 1000 characters") String khqr,
 
+        /** With no khqr, a KHQR is generated for this Bakong account (else the ERP system's) */
+        @Size(max = 32, message = "bakong_account_id must not exceed 32 characters")
+        @Pattern(regexp = "^[A-Za-z0-9._-]{1,30}@[A-Za-z0-9._-]{1,30}$", message = "bakong_account_id must look like name@bank")
+        String bakongAccountId,
+
         @Size(max = 500, message = "verification_url must not exceed 500 characters")
         @Pattern(regexp = "^https?://\\S+$", message = "verification_url must be an http(s) URL")
         String verificationUrl,

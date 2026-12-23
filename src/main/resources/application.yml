@@ -9,6 +9,14 @@ spring:
     property-naming-strategy: SNAKE_CASE
 
 app:
+  webhook:
+    # Calls to an ERP's Webhook URL (invoice.received / invoice.updated), signed with its API key.
+    # Retries after 1 min, 5 min, 30 min, 2 h, 6 h and 12 h, then the delivery is marked FAILED.
+    enabled: ${WEBHOOK_ENABLED:true}
+    poll-interval-ms: 10000
+    # Production refuses URLs on localhost or private networks, and plain http
+    allow-private-networks: ${WEBHOOK_ALLOW_PRIVATE_NETWORKS:false}
+    require-https: ${WEBHOOK_REQUIRE_HTTPS:true}
   bootstrap:
     # First SYS_ADMIN account, created at startup when no SYS_ADMIN exists.
     # Leave the password empty to have a random one generated and logged once.

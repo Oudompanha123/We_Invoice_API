@@ -355,10 +355,15 @@ final class PdfCanvas {
 
     /** A QR code filling the {@code size} x {@code size} square at (x, top), without quiet zone. */
     void qr(String payload, float x, float top, float size, int rgb) {
+        qr(payload, x, top, size, rgb, ErrorCorrectionLevel.M);
+    }
+
+    /** Level H when something is drawn over the middle of the code (the KHQR currency badge). */
+    void qr(String payload, float x, float top, float size, int rgb, ErrorCorrectionLevel level) {
         BitMatrix m;
         try {
             m = new QRCodeWriter().encode(payload, BarcodeFormat.QR_CODE, 0, 0,
-                    Map.of(EncodeHintType.MARGIN, 0, EncodeHintType.ERROR_CORRECTION, ErrorCorrectionLevel.M,
+                    Map.of(EncodeHintType.MARGIN, 0, EncodeHintType.ERROR_CORRECTION, level,
                             EncodeHintType.CHARACTER_SET, "UTF-8"));
         } catch (WriterException e) {
             throw new IllegalArgumentException("Cannot encode QR code", e);

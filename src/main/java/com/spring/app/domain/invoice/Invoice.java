@@ -126,6 +126,10 @@ public class Invoice extends BaseEntity {
     private String paymentAccountName;
 
     /** KHQR (EMV) payment string, drawn as the KHQR card */
+    /** Bakong account for a generated KHQR when the ERP sends none (overrides the ERP system's) */
+    @Column(name = "bakong_account_id", length = 32)
+    private String bakongAccountId;
+
     @Column(name = "khqr", length = 1000)
     private String khqr;
 

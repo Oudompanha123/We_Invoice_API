@@ -59,6 +59,8 @@ public class InvoicePdfRenderer {
     private static final int COLUMN_RULE = 0xB2B2B2;
     private static final int KHQR_RED = 0xE1232E;
     private static final int MUTED = 0x737373;
+    private static final int WHITE = 0xFFFFFF;
+    private static final int PLACEHOLDER = 0xDDDDDD; // verification QR not issued yet
 
     // Text styles: Latin face, Khmer face, size px
     private static final Style SELLER_NAME_KH = new Style(Face.INTER_SEMIBOLD, Face.KHMER_SC_SEMIBOLD, 22);
@@ -85,17 +87,20 @@ public class InvoicePdfRenderer {
     private static final Style VERIFY_TITLE = new Style(Face.INTER_SEMIBOLD, Face.KHMER_SC_SEMIBOLD, 14, BLACK);
     private static final Style VERIFY_SUB = new Style(Face.INTER_MEDIUM, Face.KHMER_SC_MEDIUM, 14, BLACK);
     private static final Style VERIFY_POWERED = new Style(Face.INTER_REGULAR, Face.KHMER_SC_MEDIUM, 14, BLACK);
+    private static final Style KHQR_BADGE = new Style(Face.INTER_BOLD, Face.KHMER_SC_BOLD, 21, 0xFFFFFF);
     private static final Style VERIFY_CODE = new Style(Face.INTER_REGULAR, Face.KHMER_SC_MEDIUM, 11, MUTED);
 
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy");
     private static final char[] KHMER_DIGITS = "០១២៣៤៥៦៧៨៩".toCharArray();
 
     private final FontLibrary fonts;
+    private final com.spring.app.service.khqr.KhqrService khqrService;
     private final byte[] khqrLogo;
     private final byte[] caminvLogo;
 
-    public InvoicePdfRenderer(FontLibrary fonts) {
+    public InvoicePdfRenderer(FontLibrary fonts, com.spring.app.service.khqr.KhqrService khqrService) {
         this.fonts = fonts;
+        this.khqrService = khqrService;
         this.khqrLogo = resource("pdf-assets/khqr-logo.png");
         this.caminvLogo = resource("pdf-assets/caminv-logo.png");
     }
@@ -133,27 +138,27 @@ public class InvoicePdfRenderer {
         }
         y += c.text(nz(inv.getSellerName()), SEMIBOLD_17, x, y) + 7;
 
-        String tin = inv.getSellerTaxId();
-        if (StringUtils.hasText(tin)) {
-            y += c.text("លេខអត្តសញ្ញាណកម្ម អតប (VAT TIN)", SEMIBOLD_17, x, y) + 10;
-            tinBoxes(c, tin, x, y);
-            y += 31 + 7;
-        }
+        // Every row of the template is drawn, empty when the ERP did not send the value
+        y += c.text("លេខអត្តសញ្ញាណកម្ម អតប (VAT TIN)", SEMIBOLD_17, x, y) + 10;
+        tinBoxes(c, inv.getSellerTaxId(), x, y);
+        y += 31 + 7;
         List<String> address = new ArrayList<>();
         address.addAll(c.wrap(inv.getSellerAddressKh(), HEADER_VALUE, width - 99));
         address.addAll(c.wrap(inv.getSellerAddress(), HEADER_VALUE, width - 99));
-        if (!address.isEmpty()) {
-            y = labelledLines(c, "អាសយដ្ឋាន", "Address", address, HEADER_VALUE, 21, x, x + 99, y) + 7;
-        }
-        if (StringUtils.hasText(inv.getSellerPhone())) {
-            y = labelledLines(c, "ទូរស័ព្ទលេខ", "Telephone", List.of(inv.getSellerPhone()), HEADER_VALUE, 0,
-                    x, x + 99, y) + 7;
-        }
+        y = labelledLines(c, "អាសយដ្ឋាន", "Address", address, HEADER_VALUE, 21, x, x + 99, y) + 7;
+        List<String> phone = StringUtils.hasText(inv.getSellerPhone()) ? List.of(inv.getSellerPhone()) : List.of();
+        y = labelledLines(c, "ទូរស័ព្ទលេខ", "Telephone", phone, HEADER_VALUE, 0, x, x + 99, y) + 7;
         return y - 7;
     }
 
+    /** Empty boxes in the shape of a Cambodian VAT TIN (L000-000000000), for an unknown TIN */
+    private static final String EMPTY_TIN = "\u0000\u0000\u0000\u0000-\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000";
+
     /** VAT TIN as one bordered 22 x 31 box per character; dashes stand alone as "—". */
     private void tinBoxes(PdfCanvas c, String tin, float x, float top) {
+        if (!StringUtils.hasText(tin)) {
+            tin = EMPTY_TIN;
+        }
         float bx = x;
         for (int i = 0; i < tin.length(); ) {
             int cp = tin.codePointAt(i);
@@ -165,7 +170,9 @@ public class InvoicePdfRenderer {
             if (!dash) {
                 c.roundRect(bx, top, 22, 31, 5, null, BLACK, 1);
             }
-            c.text(dash ? "—" : new String(Character.toChars(cp)), SEMIBOLD_17, bx + 11, top + 5, 21, Align.CENTER);
+            if (cp != 0) {
+                c.text(dash ? "—" : new String(Character.toChars(cp)), SEMIBOLD_17, bx + 11, top + 5, 21, Align.CENTER);
+            }
             bx += 26;
         }
     }
@@ -203,18 +210,12 @@ public class InvoicePdfRenderer {
                 L, valueX, y) + 7;
         List<String> address = new ArrayList<>(c.wrap(inv.getCustomerAddressKh(), CUSTOMER_VALUE, 485));
         address.addAll(c.wrap(inv.getCustomerAddress(), CUSTOMER_VALUE, 485));
-        if (!address.isEmpty()) {
-            y = labelledLines(c, "អាសយដ្ឋាន", "Address", address, CUSTOMER_VALUE, 0, L, valueX, y) + 7;
-        }
-        if (StringUtils.hasText(inv.getCustomerPhone())) {
-            y = labelledLines(c, "ទូរស័ព្ទលេខ, ឈ្មោះអ្នកដំណាង", "Telephone No., Representative",
-                    c.wrap(inv.getCustomerPhone(), CUSTOMER_VALUE, 485), CUSTOMER_VALUE, 0, L, valueX, y) + 7;
-        }
-        if (StringUtils.hasText(inv.getCustomerTaxId())) {
-            tinBoxes(c, inv.getCustomerTaxId(), valueX, y + 6.5f);
-            y = Math.max(labelledLines(c, "លេខអត្តសញ្ញាណកម្ម អតប", "VAT TIN", List.of(), CUSTOMER_VALUE, 0, L, valueX, y),
-                    y + 6.5f + 31) + 7;
-        }
+        y = labelledLines(c, "អាសយដ្ឋាន", "Address", address, CUSTOMER_VALUE, 0, L, valueX, y) + 7;
+        y = labelledLines(c, "ទូរស័ព្ទលេខ, ឈ្មោះអ្នកដំណាង", "Telephone No., Representative",
+                c.wrap(inv.getCustomerPhone(), CUSTOMER_VALUE, 485), CUSTOMER_VALUE, 0, L, valueX, y) + 7;
+        tinBoxes(c, inv.getCustomerTaxId(), valueX, y + 6.5f);
+        y = Math.max(labelledLines(c, "លេខអត្តសញ្ញាណកម្ម អតប", "VAT TIN", List.of(), CUSTOMER_VALUE, 0, L, valueX, y),
+                y + 6.5f + 31) + 7;
         float leftBottom = y - 7;
 
         // Right: invoice number and dates, values at +158
@@ -335,9 +336,11 @@ public class InvoicePdfRenderer {
 
     /** Payment, totals, verification and note. Returns the bottom of the content. */
     private float footer(PdfCanvas c, PDDocument doc, Invoice inv, float tableBottom) throws IOException {
-        boolean khqr = StringUtils.hasText(inv.getKhqr());
+        // Sent by the ERP, or generated from the seller's Bakong account
+        String khqrPayload = khqrService.payloadFor(inv);
+        boolean khqr = khqrPayload != null;
         boolean bank = StringUtils.hasText(inv.getPaymentBankName()) || StringUtils.hasText(inv.getPaymentAccountNo());
-        boolean verification = StringUtils.hasText(inv.getVerificationUrl());
+        boolean verification = true; // always drawn: a grey placeholder until there is a verification link
         List<String[]> note = noteLines(c, inv.getNote());
 
         // Figma: payment/totals 40 px below the table, verification 190 px below their top and to
@@ -355,7 +358,7 @@ public class InvoicePdfRenderer {
         // Left: KHQR card and payment method
         float payX = L;
         if (khqr) {
-            khqrCard(c, doc, inv, L, top);
+            khqrCard(c, doc, inv, khqrPayload, L, top);
             payX = L + 183.4f;
         }
         if (bank) {
@@ -421,7 +424,7 @@ public class InvoicePdfRenderer {
     }
 
     /** The red KHQR card: logo, payee, amount and the payment QR code. */
-    private void khqrCard(PdfCanvas c, PDDocument doc, Invoice inv, float x, float top) throws IOException {
+    private void khqrCard(PdfCanvas c, PDDocument doc, Invoice inv, String payload, float x, float top) throws IOException {
         c.roundRect(x, top, 163.4f, 254, 8, KHQR_RED, null, 0);
         c.image(PDImageXObject.createFromByteArray(doc, khqrLogo, "khqr"), x + 42.15f, top + 4, 79.11f, 33.59f);
         float cardX = x + 4, cardY = top + 41.6f;
@@ -431,7 +434,16 @@ public class InvoicePdfRenderer {
         float y = cardY + 6;
         y += c.text(payeeLine, SEMIBOLD_14, cardX + 6, y) + 4;
         c.text(money(inv.getAmount(), inv.getCurrencyCode()), MEDIUM_16, cardX + 6, y);
-        c.qr(inv.getKhqr(), cardX + 6, cardY + 57, 143.4f, BLACK);
+        float qrSize = 143.4f;
+        float qrX = cardX + 6, qrY = cardY + 57;
+        c.qr(payload, qrX, qrY, qrSize, BLACK, com.google.zxing.qrcode.decoder.ErrorCorrectionLevel.H);
+        // Currency badge in the middle, as on KHQR stickers (level H keeps the code readable under it)
+        float cx = qrX + qrSize / 2, cy = qrY + qrSize / 2;
+        c.roundRect(cx - 18, cy - 18, 36, 36, 18, WHITE, null, 0);
+        c.roundRect(cx - 15, cy - 15, 30, 30, 15, BLACK, null, 0);
+        String symbol = "KHR".equals(inv.getCurrencyCode()) ? "៛" : "$";
+        float lh = c.lineHeight(KHQR_BADGE, symbol);
+        c.text(symbol, KHQR_BADGE, cx, cy - lh / 2, lh, Align.CENTER);
     }
 
     private void totals(PdfCanvas c, Invoice inv, float x, float top) {
@@ -473,10 +485,17 @@ public class InvoicePdfRenderer {
 
     /** CamInv verification: QR of the verification link, "Powered By" logo and the e-invoice id. */
     private void verificationBlock(PdfCanvas c, PDDocument doc, Invoice inv, float x, float top) throws IOException {
-        c.qr(inv.getVerificationUrl(), x, top, 120, BLACK);
+        boolean hasLink = StringUtils.hasText(inv.getVerificationUrl());
+        if (hasLink) {
+            c.qr(inv.getVerificationUrl(), x, top, 120, BLACK);
+        } else {
+            c.roundRect(x, top, 120, 120, 10, PLACEHOLDER, null, 0);
+        }
         c.line(x + 132, top, x + 132, top + 120, 1, COLUMN_RULE);
         float tx = x + 144;
-        c.text("Verified", VERIFY_TITLE, tx, top + 8);
+        // VALID / PAID: validated by CamInvoice
+        boolean verified = hasLink || inv.getStatus() != com.spring.app.enums.InvoiceStatus.IN_PROCESS;
+        c.text(verified ? "Verified" : "Pending Verification", VERIFY_TITLE, tx, top + 8);
         c.text("Verification QR Code", VERIFY_SUB, tx, top + 30, 20, Align.LEFT);
         c.text("Powered By", VERIFY_POWERED, tx, top + 55);
         float w = c.width("Powered By", VERIFY_POWERED);

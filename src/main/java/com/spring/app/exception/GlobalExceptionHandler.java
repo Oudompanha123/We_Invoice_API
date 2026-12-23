@@ -195,6 +195,10 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<ApiResponse<Object>> handleMessageNotReadable(HttpMessageNotReadableException ex, HttpServletRequest request) {
+        if (ex.getMostSpecificCause() instanceof com.spring.app.enums.InvoiceStatus.UnknownStatusException unknown) {
+            log.warn("Unsupported invoice status - Path: {}", request.getRequestURI());
+            return createErrorResponse(HttpStatus.BAD_REQUEST, unknown.getMessage(), "INVALID_PARAMETER", request);
+        }
         log.warn("Malformed JSON request: {} - Path: {}", ex.getMessage(), request.getRequestURI());
         return createErrorResponse(HttpStatus.BAD_REQUEST, "Malformed JSON request", "MALFORMED_JSON", request);
     }

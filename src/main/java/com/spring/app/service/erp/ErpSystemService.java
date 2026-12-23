@@ -1,5 +1,7 @@
 package com.spring.app.service.erp;
 
+import com.spring.app.service.webhook.WebhookUrlPolicy;
+
 import com.spring.app.common.Pagination;
 import com.spring.app.domain.erp.ErpSystem;
 import com.spring.app.domain.erp.ErpSystemRepository;
@@ -59,6 +61,7 @@ public class ErpSystemService {
     private final UserRepository userRepository;
     private final RoleRepository roleRepository;
     private final PasswordEncoder passwordEncoder;
+    private final com.spring.app.service.webhook.WebhookUrlPolicy webhookUrlPolicy;
 
     @Transactional(readOnly = true)
     public ErpSystemListResponse list(CurrentUser me, String systemName, String search,
@@ -130,7 +133,7 @@ public class ErpSystemService {
                 .systemName(systemName)
                 .companyName(request.companyName().trim())
                 .vatTin(vatTin)
-                .apiEndpoint(blankToNull(request.apiEndpoint()))
+                .apiEndpoint(webhookUrl(request.apiEndpoint()))
                 .apiKey(SecretGenerator.token(32))
                 .owner(owner)
                 .status(Status.ACTIVE)
@@ -164,8 +167,13 @@ public class ErpSystemService {
         }
 
         if (request.apiEndpoint() != null) {
-            erp.setApiEndpoint(blankToNull(request.apiEndpoint()));
+            erp.setApiEndpoint(webhookUrl(request.apiEndpoint()));
         }
+        // The company's own payment details for generated KHQR codes
+        if (request.bakongAccountId() != null) erp.setBakongAccountId(blankToNull(request.bakongAccountId()));
+        if (request.khqrMerchantId() != null) erp.setKhqrMerchantId(blankToNull(request.khqrMerchantId()));
+        if (request.khqrAcquiringBank() != null) erp.setKhqrAcquiringBank(blankToNull(request.khqrAcquiringBank()));
+        if (request.khqrCity() != null) erp.setKhqrCity(blankToNull(request.khqrCity()));
         return toResponse(erp);
     }
 
@@ -202,6 +210,37 @@ public class ErpSystemService {
         return new ApiKeyResponse(erp.getClientId(), secret);
     }
 
+    /**
+     * Issues a new API key, the secret webhooks are signed with. The previous one stops matching at once,
+     * so the ERP must be given the new key.
+     */
+    @Transactional
+    public ErpSystemResponse regenerateSigningKey(CurrentUser me, Long id) {
+        ErpSystem erp = loadVisible(me, id);
+        erp.setApiKey(SecretGenerator.token(32));
+        log.info("Webhook signing key (API key) regenerated for ERP system {} by user {}", id, me.userId());
+        return toResponse(erp);
+    }
+
+    /** An active ERP system the user may see: their own, or any for SYS_ADMIN. */
+    @Transactional(readOnly = true)
+    public ErpSystem findVisible(CurrentUser me, Long id) {
+        ErpSystem erp = loadVisible(me, id);
+        erp.getOwner().getUserId(); // initialise for use after the transaction
+        return erp;
+    }
+
+    /** "erp.example.com/hook" -> "https://erp.example.com/hook", after checking it may be called. */
+    private String webhookUrl(String value) {
+        String url = WebhookUrlPolicy.normalize(value);
+        if (url == null) return null;
+        String refused = webhookUrlPolicy.checkSyntax(url);
+        if (refused != null) {
+            throw new BusinessException(refused, "INVALID_PARAMETER");
+        }
+        return url;
+    }
+
     private ErpSystem loadVisible(CurrentUser me, Long id) {
         ErpSystem erp = erpSystemRepository.findByIdAndStatus(id, Status.ACTIVE)
                 .orElseThrow(() -> BusinessException.notFound("ERP system", id));
@@ -231,7 +270,11 @@ public class ErpSystemService {
                 e.getClientId(),
                 e.getClientSecretMasked(),
                 e.getStatus().name(),
-                e.getCreatedAt() == null ? null : e.getCreatedAt().toString()
+                e.getCreatedAt() == null ? null : e.getCreatedAt().toString(),
+                e.getBakongAccountId(),
+                e.getKhqrMerchantId(),
+                e.getKhqrAcquiringBank(),
+                e.getKhqrCity()
         );
     }
 }

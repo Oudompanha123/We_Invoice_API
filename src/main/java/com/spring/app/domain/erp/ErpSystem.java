@@ -56,6 +56,22 @@ public class ErpSystem extends BaseEntity {
     @Column(name = "client_secret_masked", length = 64)
     private String clientSecretMasked;
 
+    /** KHQR: Bakong account the company is paid to, e.g. "krong@ppcb" (used when the ERP sends no KHQR) */
+    @Column(name = "bakong_account_id", length = 32)
+    private String bakongAccountId;
+
+    /** KHQR: merchant ID for a Bakong merchant account; empty for an individual account */
+    @Column(name = "khqr_merchant_id", length = 32)
+    private String khqrMerchantId;
+
+    /** KHQR: acquiring bank name, e.g. "Phnom Penh Commercial Bank" */
+    @Column(name = "khqr_acquiring_bank", length = 32)
+    private String khqrAcquiringBank;
+
+    /** KHQR: merchant city (default Phnom Penh) */
+    @Column(name = "khqr_city", length = 15)
+    private String khqrCity;
+
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "owner_user_id", nullable = false)
     private User owner;

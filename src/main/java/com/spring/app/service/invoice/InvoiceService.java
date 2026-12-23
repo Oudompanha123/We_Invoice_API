@@ -28,6 +28,8 @@ import org.springframework.util.StringUtils;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.function.Function;
 import java.util.Map;
 
 /** Invoice list for the Invoices screen. A company login sees only invoices of its own ERP systems. */
@@ -56,6 +58,20 @@ public class InvoiceService {
     private static final Sort DEFAULT_SORT = Sort.by(Sort.Order.desc("invoiceDate"), Sort.Order.desc("id"));
     private static final int MAX_RANGE_DAYS = 366;
 
+    /** The All / Inbox / Sent tabs, seen from the company that owns the ERP system. */
+    enum Direction {
+        ALL, INBOX, SENT;
+
+        static Direction parse(String value) {
+            if (!StringUtils.hasText(value)) return ALL;
+            try {
+                return valueOf(value.trim().toUpperCase(Locale.ROOT));
+            } catch (IllegalArgumentException e) {
+                throw new BusinessException("direction must be all, inbox or sent", "INVALID_PARAMETER");
+            }
+        }
+    }
+
     private final InvoiceRepository invoiceRepository;
     private final InvoicePdfRenderer pdfRenderer;
 
@@ -71,7 +87,9 @@ public class InvoiceService {
 
     @Transactional(readOnly = true)
     public InvoiceListResponse list(CurrentUser me, String startDate, String endDate, String erpSystem,
-                                    Integer pageNumber, Integer pageSize, String search, String sortColumns) {
+                                    Integer pageNumber, Integer pageSize, String search, String sortColumns,
+                                    String directionParam) {
+        Direction direction = Direction.parse(directionParam);
         LocalDate start = PageParams.date(startDate, "start_date");
         LocalDate end = PageParams.date(endDate, "end_date");
         if (start != null && end != null) {
@@ -87,7 +105,8 @@ public class InvoiceService {
         Sort sort = SortUtils.parse(sortColumns, SORTABLE, DEFAULT_SORT);
         PageRequest pageable = PageRequest.of(PageParams.pageNumber(pageNumber), PageParams.pageSize(pageSize), sort);
 
-        Specification<Invoice> spec = (root, query, cb) -> {
+        // Same filters for the page and for each tab's count; only the direction differs
+        Function<Direction, Specification<Invoice>> specFor = dir -> (root, query, cb) -> {
             Join<Invoice, ErpSystem> erp;
             // Fetch the ERP system with the page (the count query cannot fetch)
             if (query != null && Long.class != query.getResultType() && long.class != query.getResultType()) {
@@ -114,14 +133,23 @@ public class InvoiceService {
                         cb.like(cb.lower(root.get("customerName")), like, '\\'),
                         cb.like(cb.lower(root.get("customerTaxId")), like, '\\'),
                         cb.like(cb.lower(root.get("sellerName")), like, '\\'),
-                        cb.like(cb.lower(root.get("sellerTaxId")), like, '\\')
+                        cb.like(cb.lower(root.get("sellerTaxId")), like, '\\'),
+                        // Product ID column
+                        cb.like(cb.lower(erp.get("systemName")), like, '\\')
                 ));
             }
+            // Sent: the company is the seller; Inbox: it is the customer
+            if (dir == Direction.SENT) p.add(cb.equal(root.get("sellerTaxId"), erp.get("vatTin")));
+            if (dir == Direction.INBOX) p.add(cb.equal(root.get("customerTaxId"), erp.get("vatTin")));
             return cb.and(p.toArray(Predicate[]::new));
         };
 
-        Page<Invoice> page = invoiceRepository.findAll(spec, pageable);
-        return new InvoiceListResponse(new Pagination(page), page.map(InvoiceService::toResponse).getContent());
+        Page<Invoice> page = invoiceRepository.findAll(specFor.apply(direction), pageable);
+        InvoiceListResponse.Counts counts = new InvoiceListResponse.Counts(
+                direction == Direction.ALL ? page.getTotalElements() : invoiceRepository.count(specFor.apply(Direction.ALL)),
+                direction == Direction.INBOX ? page.getTotalElements() : invoiceRepository.count(specFor.apply(Direction.INBOX)),
+                direction == Direction.SENT ? page.getTotalElements() : invoiceRepository.count(specFor.apply(Direction.SENT)));
+        return new InvoiceListResponse(new Pagination(page), page.map(InvoiceService::toResponse).getContent(), counts);
     }
 
     private static InvoiceResponse toResponse(Invoice i) {

@@ -47,6 +47,10 @@ jwt:
 
 # CORS Configuration (needed for your SecurityConfig)
 app:
+  webhook:
+    # Dev: an ERP on localhost / the office network over http is fine
+    allow-private-networks: ${WEBHOOK_ALLOW_PRIVATE_NETWORKS:true}
+    require-https: ${WEBHOOK_REQUIRE_HTTPS:false}
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000,http://localhost:3001}
     max-age: 3600

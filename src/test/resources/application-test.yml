@@ -23,6 +23,11 @@ jwt:
   audience: "clients"
 
 app:
+  webhook:
+    # Tests call WebhookDispatcher.dispatchDue() themselves, against a local HTTP server
+    enabled: false
+    allow-private-networks: true
+    require-https: false
   bootstrap:
     admin-username: admin
     admin-password: Admin@12345

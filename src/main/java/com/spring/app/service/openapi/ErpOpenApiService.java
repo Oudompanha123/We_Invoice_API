@@ -1,5 +1,7 @@
 package com.spring.app.service.openapi;
 
+import com.spring.app.service.webhook.WebhookService;
+
 import com.spring.app.domain.erp.ErpSystem;
 import com.spring.app.domain.erp.ErpSystemRepository;
 import com.spring.app.domain.invoice.Invoice;
@@ -38,6 +40,7 @@ public class ErpOpenApiService {
     private final PasswordEncoder passwordEncoder;
     private final JwtUtil jwtUtil;
     private final LoginAttemptLimiter limiter;
+    private final com.spring.app.service.webhook.WebhookService webhookService;
 
     @Value("${app.erp.access-ttl-seconds:3600}")
     private long erpAccessTtlSeconds;
@@ -77,10 +80,14 @@ public class ErpOpenApiService {
         int created = 0;
         int updated = 0;
         List<Invoice> toSave = new java.util.ArrayList<>(request.invoices().size());
+        List<WebhookService.PushedInvoice> pushed = new java.util.ArrayList<>(request.invoices().size());
         for (InvoiceIngestItem item : request.invoices()) {
             String invoiceNo = item.invoiceNo().trim();
             Invoice invoice = existing.get(invoiceNo);
-            if (invoice == null) {
+            boolean isNew = invoice == null;
+            com.spring.app.enums.InvoiceStatus previousStatus = isNew ? null : invoice.getStatus();
+            String previousCustomerTaxId = isNew ? null : invoice.getCustomerTaxId();
+            if (isNew) {
                 invoice = new Invoice();
                 invoice.setErpSystem(erp);
                 invoice.setInvoiceNo(invoiceNo);
@@ -90,8 +97,11 @@ public class ErpOpenApiService {
             }
             apply(invoice, item, erp);
             toSave.add(invoice);
+            pushed.add(new WebhookService.PushedInvoice(invoice, isNew, previousStatus, previousCustomerTaxId));
         }
         invoiceRepository.saveAll(toSave);
+        // Tell the customers' ERP systems (stored now, sent by WebhookDispatcher)
+        webhookService.invoicesPushed(erp, pushed);
 
         log.info("ERP system {} pushed {} invoices ({} new, {} updated)", erp.getId(), toSave.size(), created, updated);
         return new InvoiceIngestResponse(toSave.size(), created, updated);
@@ -139,6 +149,7 @@ public class ErpOpenApiService {
         invoice.setPaymentAccountNo(trim(item.paymentAccountNo()));
         invoice.setPaymentAccountName(trim(item.paymentAccountName()));
         invoice.setKhqr(trim(item.khqr()));
+        invoice.setBakongAccountId(trim(item.bakongAccountId()));
         invoice.setVerificationUrl(trim(item.verificationUrl()));
         if (item.items() != null) {
             invoice.replaceLines(item.items().stream().map(ErpOpenApiService::toLine).toList());
