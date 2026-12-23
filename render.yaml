@@ -1,6 +1,5 @@
-# Render Blueprint: the API (Docker) and its PostgreSQL database.
+# Render Blueprint: the API (Docker). The PostgreSQL database is hosted elsewhere (DB_URL).
 # Render > New > Blueprint > pick this repository. Values marked sync: false are asked for once.
-# After the first deploy, add the JWT keys as Secret Files (see DEPLOY.md).
 services:
   - type: web
     name: we-invoice-api
@@ -12,27 +11,24 @@ services:
     envVars:
       - key: SPRING_PROFILES_ACTIVE
         value: prod
-      - key: DB_HOST
-        fromDatabase: { name: we-invoice-db, property: host }
-      - key: DB_PORT
-        fromDatabase: { name: we-invoice-db, property: port }
-      - key: DB_NAME
-        fromDatabase: { name: we-invoice-db, property: database }
+      # Your PostgreSQL, e.g. jdbc:postgresql://<host>:5432/<db-name>?sslmode=require
+      - key: DB_URL
+        sync: false
       - key: DB_USERNAME
-        fromDatabase: { name: we-invoice-db, property: user }
+        sync: false
       - key: DB_PASSWORD
-        fromDatabase: { name: we-invoice-db, property: password }
+        sync: false
       # This API's public URL, e.g. https://we-invoice-api.onrender.com
       - key: APP_BASE_URL
         sync: false
       # The Vercel site, e.g. https://we-invoice-web.vercel.app
       - key: CORS_ALLOWED_ORIGINS
         sync: false
-      # Secret Files private.pem / public.pem (Render mounts them in /etc/secrets)
-      - key: JWT_PRIVATE_KEY
-        value: file:/etc/secrets/private.pem
-      - key: JWT_PUBLIC_KEY
-        value: file:/etc/secrets/public.pem
+      # The JWT key pair's PEM text (private.pem / public.pem), whole or on one line with \n
+      - key: JWT_PRIVATE_KEY_PEM
+        sync: false
+      - key: JWT_PUBLIC_KEY_PEM
+        sync: false
       - key: BOOTSTRAP_ADMIN_USERNAME
         value: admin
       - key: BOOTSTRAP_ADMIN_PASSWORD
@@ -46,9 +42,3 @@ services:
     #   mountPath: /app/upload-files
     #   sizeGB: 1
 
-databases:
-  - name: we-invoice-db
-    region: singapore
-    plan: free  # free databases expire after 30 days: pick a paid plan for real use
-    databaseName: we_invoice
-    user: we_invoice

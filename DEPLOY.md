@@ -8,23 +8,21 @@ Never commit them.
 
 ## 1. API on Render
 
-1. In Render, choose **New > Blueprint** and pick this repository. `render.yaml` creates:
-   - the `we-invoice-api` web service (Docker, Singapore)
-   - the `we-invoice-db` PostgreSQL database, already connected through `DB_HOST` / `DB_PORT` /
-     `DB_NAME` / `DB_USERNAME` / `DB_PASSWORD`
+1. In Render, choose **New > Blueprint** and pick this repository. `render.yaml` creates the
+   `we-invoice-api` web service (Docker, Singapore). The PostgreSQL database is your own hosted one.
 2. When asked, fill in:
+   - `DB_URL`, as `jdbc:postgresql://<host>:5432/<db-name>?sslmode=require`
+   - `DB_USERNAME`, `DB_PASSWORD`
    - `APP_BASE_URL`
    - `CORS_ALLOWED_ORIGINS`
    - `BOOTSTRAP_ADMIN_PASSWORD`
    - `LOGIN_PROXY_SECRET`
+   - `JWT_PRIVATE_KEY_PEM`, `JWT_PUBLIC_KEY_PEM`
 
    The values are in your `render.env`.
-3. Upload the JWT keys. In the service, open **Environment > Secret Files** and add two files:
-   - `private.pem`
-   - `public.pem`
-
-   Render mounts them in `/etc/secrets/`, where `JWT_PRIVATE_KEY` and `JWT_PUBLIC_KEY` point.
-   The API refuses to start without them.
+3. Set `JWT_PRIVATE_KEY_PEM` and `JWT_PUBLIC_KEY_PEM` to the content of `private.pem` and
+   `public.pem`. Paste the whole file, or one line with `\n` where the line breaks were, as in
+   `render.env`. The API refuses to start without them.
 4. Deploy. The first start creates the tables and the `admin` account with
    `BOOTSTRAP_ADMIN_PASSWORD`. Sign in, then change that password in **My Profile**.
 
@@ -34,7 +32,6 @@ Things to know about the free plans:
   - Uploaded profile pictures are lost on every deploy or restart. To keep them, use a paid
     plan and uncomment the `disk` block in `render.yaml`.
   - Webhook retries don't run while it sleeps.
-- **Free database:** it expires after 30 days. Pick a paid database plan for real data.
 
 ## 2. Web UI on Vercel
 

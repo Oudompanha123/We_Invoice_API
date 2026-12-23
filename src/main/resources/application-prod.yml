@@ -42,8 +42,12 @@ spring:
 # JWT Configuration: use a key pair made for production, kept outside the jar
 jwt:
   key-id: ${JWT_KEY_ID:prod-key}
-  public-key: ${JWT_PUBLIC_KEY}     # e.g. file:/opt/we-invoice/keys/public.pem
-  private-key: ${JWT_PRIVATE_KEY}   # e.g. file:/opt/we-invoice/keys/private.pem
+  # Either the PEM text itself (JWT_*_KEY_PEM, e.g. Render env variables)...
+  public-key-pem: ${JWT_PUBLIC_KEY_PEM:}
+  private-key-pem: ${JWT_PRIVATE_KEY_PEM:}
+  # ...or where the files are (JWT_*_KEY), e.g. file:/opt/we-invoice/keys/public.pem
+  public-key: ${JWT_PUBLIC_KEY:}
+  private-key: ${JWT_PRIVATE_KEY:}
   access-ttl-seconds: 7200  # matches the web UI session (2h)
   refresh-ttl-days: 7
   issuer: "main-api"

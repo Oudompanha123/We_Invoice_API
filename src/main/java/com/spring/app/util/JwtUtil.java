@@ -13,6 +13,7 @@ import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
+import org.springframework.core.io.DefaultResourceLoader;
 import org.springframework.core.io.Resource;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.oauth2.jwt.*;
@@ -55,8 +56,15 @@ public class JwtUtil {
     private final String issuer;
     private final String audience;
 
-    public JwtUtil(@Value("${jwt.private-key}") Resource privateKeyResource,
-                   @Value("${jwt.public-key}") Resource publicKeyResource,
+    /**
+     * Keys come from jwt.private-key-pem / jwt.public-key-pem (the PEM text itself, e.g. from an env
+     * variable on a host such as Render) or else from jwt.private-key / jwt.public-key (a location such
+     * as classpath:keys/private.pem or file:/opt/we-invoice/keys/private.pem).
+     */
+    public JwtUtil(@Value("${jwt.private-key:}") String privateKeyLocation,
+                   @Value("${jwt.public-key:}") String publicKeyLocation,
+                   @Value("${jwt.private-key-pem:}") String privateKeyPem,
+                   @Value("${jwt.public-key-pem:}") String publicKeyPem,
                    @Value("${jwt.access-ttl-seconds}") long accessTtlSeconds,
                    @Value("${jwt.refresh-ttl-days}") int refreshTtlDays,
                    @Value("${jwt.issuer}") String issuer,
@@ -72,8 +80,8 @@ public class JwtUtil {
 
         try {
             // Load RSA keys
-            PrivateKey privateKey = loadPrivateKey(privateKeyResource);
-            PublicKey publicKey = loadPublicKey(publicKeyResource);
+            PrivateKey privateKey = loadPrivateKey(keyText(privateKeyPem, privateKeyLocation, "private"));
+            PublicKey publicKey = loadPublicKey(keyText(publicKeyPem, publicKeyLocation, "public"));
 
             // Setup JWT encoder/decoder
             JWK jwk = new RSAKey.Builder((java.security.interfaces.RSAPublicKey) publicKey)
@@ -265,8 +273,7 @@ public class JwtUtil {
         return claims;
     }
 
-    private PrivateKey loadPrivateKey(Resource resource) throws IOException, NoSuchAlgorithmException, InvalidKeySpecException {
-        String keyContent = loadKeyContent(resource);
+    private PrivateKey loadPrivateKey(String keyContent) throws NoSuchAlgorithmException, InvalidKeySpecException {
         String cleanedKey = cleanPemKey(keyContent, "PRIVATE KEY");
 
         byte[] keyBytes = Base64.getDecoder().decode(cleanedKey);
@@ -274,8 +281,7 @@ public class JwtUtil {
         return KeyFactory.getInstance(RSA_ALGORITHM).generatePrivate(spec);
     }
 
-    private PublicKey loadPublicKey(Resource resource) throws IOException, NoSuchAlgorithmException, InvalidKeySpecException {
-        String keyContent = loadKeyContent(resource);
+    private PublicKey loadPublicKey(String keyContent) throws NoSuchAlgorithmException, InvalidKeySpecException {
         String cleanedKey = cleanPemKey(keyContent, "PUBLIC KEY");
 
         byte[] keyBytes = Base64.getDecoder().decode(cleanedKey);
@@ -283,11 +289,19 @@ public class JwtUtil {
         return KeyFactory.getInstance(RSA_ALGORITHM).generatePublic(spec);
     }
 
-    private String loadKeyContent(Resource resource) throws IOException {
-        if (!resource.exists()) {
-            throw new IOException("Key resource does not exist: " + resource.getDescription());
+    /** The PEM text if given, else the content at the location. */
+    private static String keyText(String pem, String location, String which) throws IOException {
+        if (StringUtils.hasText(pem)) {
+            return pem;
         }
-
+        if (!StringUtils.hasText(location)) {
+            throw new IOException("No JWT " + which + " key: set jwt." + which + "-key-pem (JWT_" + which.toUpperCase()
+                    + "_KEY_PEM) or jwt." + which + "-key (JWT_" + which.toUpperCase() + "_KEY)");
+        }
+        Resource resource = new DefaultResourceLoader().getResource(location);
+        if (!resource.exists()) {
+            throw new IOException("Key resource does not exist or cannot be read: " + resource.getDescription());
+        }
         return new String(resource.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
     }
 
@@ -295,6 +309,7 @@ public class JwtUtil {
         return key
                 .replaceAll("-----BEGIN " + keyType + "-----", "")
                 .replaceAll("-----END " + keyType + "-----", "")
+                .replace("\\n", "")
                 .replaceAll("\\s", "");
     }
 
