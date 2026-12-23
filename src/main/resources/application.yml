@@ -42,3 +42,6 @@ app:
       # X-Forwarded-For is believed only from these addresses: the Next.js server
       # (it signs users in on their behalf) and any reverse proxy in front of this API.
       trusted-proxies: ${LOGIN_TRUSTED_PROXIES:127.0.0.1,0:0:0:0:0:0:0:1}
+      # Shared with the Next.js server (WE_INVOICE_PROXY_SECRET there) when it calls from changing
+      # addresses, as on Vercel: its X-WeInvoice-Client-IP header is then believed. Empty = off.
+      proxy-secret: ${LOGIN_PROXY_SECRET:}

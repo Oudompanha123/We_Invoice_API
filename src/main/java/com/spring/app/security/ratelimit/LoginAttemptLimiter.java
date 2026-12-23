@@ -7,6 +7,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -30,6 +32,11 @@ public class LoginAttemptLimiter {
 
     /** Accounts sharing a scope share counters: the web login and the /connect popup are the same accounts. */
     public enum Scope { USER, ERP_CLIENT, API_CLIENT, PASSWORD_CHANGE }
+
+    /** Sent by the Next.js server: the browser's address, believed only with the right proxy secret. */
+    public static final String CLIENT_IP_HEADER = "X-WeInvoice-Client-IP";
+    public static final String PROXY_SECRET_HEADER = "X-WeInvoice-Proxy-Secret";
+    private static final java.util.regex.Pattern IP = java.util.regex.Pattern.compile("^[0-9A-Fa-f:.]{2,45}$");
 
     private static final int CLEANUP_THRESHOLD = 10_000;
     private static final int MAX_ENTRIES = 200_000;
@@ -116,14 +123,26 @@ public class LoginAttemptLimiter {
     }
 
     /**
-     * The caller's IP. X-Forwarded-For is used only when the request comes from a trusted proxy
-     * (app.security.login-limit.trusted-proxies), taking its last entry: the address that proxy saw.
+     * The caller's IP: X-WeInvoice-Client-IP when the request carries the Next.js server's proxy secret
+     * (app.security.login-limit.proxy-secret); else X-Forwarded-For's last entry, the address a trusted proxy
+     * (app.security.login-limit.trusted-proxies) saw; else the connection's address.
      */
     String currentClientIp() {
         if (!(RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attrs)) {
             return null;
         }
         HttpServletRequest request = attrs.getRequest();
+        if (props.proxySecret() != null) {
+            String given = request.getHeader(PROXY_SECRET_HEADER);
+            String clientIp = request.getHeader(CLIENT_IP_HEADER);
+            if (given != null && clientIp != null && MessageDigest.isEqual(
+                    given.getBytes(StandardCharsets.UTF_8), props.proxySecret().getBytes(StandardCharsets.UTF_8))) {
+                String ip = clientIp.trim();
+                if (IP.matcher(ip).matches()) {
+                    return ip;
+                }
+            }
+        }
         String remote = request.getRemoteAddr();
         String forwarded = request.getHeader("X-Forwarded-For");
         if (forwarded != null && !forwarded.isBlank() && props.trustedProxies().contains(remote)) {

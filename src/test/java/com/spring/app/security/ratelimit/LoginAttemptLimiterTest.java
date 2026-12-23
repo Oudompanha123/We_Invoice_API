@@ -27,7 +27,7 @@ class LoginAttemptLimiterTest {
     }
 
     private final MutableClock clock = new MutableClock();
-    private final LoginLimitProperties props = new LoginLimitProperties(3, 5, Duration.ofMinutes(15), null);
+    private final LoginLimitProperties props = new LoginLimitProperties(3, 5, Duration.ofMinutes(15), null, null);
     private final LoginAttemptLimiter limiter = new LoginAttemptLimiter(props, clock);
 
     private void fail(String account, String ip, int times) {
@@ -74,7 +74,7 @@ class LoginAttemptLimiterTest {
     @Test
     void forwardedForIsBelievedOnlyFromTrustedProxies() {
         LoginAttemptLimiter l = new LoginAttemptLimiter(
-                new LoginLimitProperties(null, null, null, List.of("127.0.0.1")), clock);
+                new LoginLimitProperties(null, null, null, List.of("127.0.0.1"), null), clock);
         MockHttpServletRequest request = new MockHttpServletRequest();
         RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
         try {
@@ -84,6 +84,32 @@ class LoginAttemptLimiterTest {
 
             request.setRemoteAddr("198.51.100.4"); // not a trusted proxy: header ignored
             assertThat(l.currentClientIp()).isEqualTo("198.51.100.4");
+        } finally {
+            RequestContextHolder.resetRequestAttributes();
+        }
+    }
+
+    @Test
+    void clientIpHeaderIsBelievedOnlyWithTheProxySecret() {
+        LoginAttemptLimiter l = new LoginAttemptLimiter(
+                new LoginLimitProperties(null, null, null, List.of(), "s3cret-value"), clock);
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
+        try {
+            request.setRemoteAddr("76.76.21.9"); // e.g. a Vercel function: not a fixed address
+            request.addHeader(LoginAttemptLimiter.CLIENT_IP_HEADER, "203.0.113.7");
+            assertThat(l.currentClientIp()).isEqualTo("76.76.21.9"); // no secret
+
+            request.addHeader(LoginAttemptLimiter.PROXY_SECRET_HEADER, "wrong");
+            assertThat(l.currentClientIp()).isEqualTo("76.76.21.9");
+
+            request.removeHeader(LoginAttemptLimiter.PROXY_SECRET_HEADER);
+            request.addHeader(LoginAttemptLimiter.PROXY_SECRET_HEADER, "s3cret-value");
+            assertThat(l.currentClientIp()).isEqualTo("203.0.113.7");
+
+            request.removeHeader(LoginAttemptLimiter.CLIENT_IP_HEADER);
+            request.addHeader(LoginAttemptLimiter.CLIENT_IP_HEADER, "not an ip");
+            assertThat(l.currentClientIp()).isEqualTo("76.76.21.9");
         } finally {
             RequestContextHolder.resetRequestAttributes();
         }

@@ -1,0 +1,14 @@
+# Keep secrets and local build output out of the image build
+.env*
+!.env*.example
+src/main/resources/keys/
+**/*.pem
+upload-files/
+build/
+bin/
+out/
+.gradle/
+.idea/
+.vscode/
+.git/
+*.iml
