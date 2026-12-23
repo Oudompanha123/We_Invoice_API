@@ -9,6 +9,10 @@ spring:
     property-naming-strategy: SNAKE_CASE
 
 app:
+  caminv:
+    # Verification QR on the tax invoice when the ERP sends einvoice_id but no verification_url.
+    # Use CamInvoice's real link format; {einvoice_id} is replaced by the invoice's E-Invoice ID. Empty = off.
+    verification-url-template: ${CAMINV_VERIFICATION_URL_TEMPLATE:}
   webhook:
     # Calls to an ERP's Webhook URL (invoice.received / invoice.updated), signed with its API key.
     # Retries after 1 min, 5 min, 30 min, 2 h, 6 h and 12 h, then the delivery is marked FAILED.

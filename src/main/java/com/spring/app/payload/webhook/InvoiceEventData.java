@@ -35,7 +35,8 @@ public record InvoiceEventData(Sender sender, InvoiceData invoice, String previo
     }
 
     /** khqr: the payment code shown on the invoice (sent by the ERP or generated), may be null */
-    public static InvoiceEventData of(ErpSystem sender, Invoice i, String previousStatus, String khqr) {
+    public static InvoiceEventData of(ErpSystem sender, Invoice i, String previousStatus, String khqr,
+                                      String verificationUrl) {
         List<Item> items = i.getLines().stream().map(InvoiceEventData::item).toList();
         return new InvoiceEventData(
                 new Sender(sender.getCompanyName(), sender.getVatTin(), sender.getSystemName()),
@@ -47,7 +48,7 @@ public record InvoiceEventData(Sender sender, InvoiceData invoice, String previo
                         i.getCustomerAddress(), i.getCustomerAddressKh(), i.getCustomerPhone(),
                         i.getIssueDateTime(), i.getDueDateTime(), i.getNote(),
                         i.getPaymentBankName(), i.getPaymentAccountNo(), i.getPaymentAccountName(),
-                        khqr, i.getVerificationUrl(), items),
+                        khqr, verificationUrl, items),
                 previousStatus);
     }
 

@@ -28,7 +28,9 @@ class InvoicePdfRendererTest {
 
     private static final Path PREVIEW = Path.of("build", "pdf-preview");
 
-    private final InvoicePdfRenderer renderer = new InvoicePdfRenderer(new FontLibrary(), new com.spring.app.service.khqr.KhqrService());
+    private final InvoicePdfRenderer renderer = new InvoicePdfRenderer(new FontLibrary(), new com.spring.app.service.khqr.KhqrService(),
+            new com.spring.app.service.caminv.VerificationUrlService(
+                    new com.spring.app.config.CamInvProperties("https://verify.caminv.example/invoice/{einvoice_id}")));
 
     private static InvoiceLine line(String description, String qty, String unit, String amount) {
         return InvoiceLine.builder().description(description).quantity(new BigDecimal(qty))
@@ -142,6 +144,25 @@ class InvoicePdfRendererTest {
                 java.util.Map.of(com.google.zxing.DecodeHintType.TRY_HARDER, true));
         java.util.List<String> texts = java.util.Arrays.stream(found).map(com.google.zxing.Result::getText).toList();
         return texts;
+    }
+
+    @Test
+    void verificationLinkIsBuiltFromTheEinvoiceIdWhenTheErpSendsNone() throws Exception {
+        Invoice inv = figmaSample();
+        inv.setVerificationUrl(null);
+        inv.setEinvoiceId("EI-AAA 001");
+        assertThat(decodeQrCodes(renderer.render(inv)))
+                .contains("https://verify.caminv.example/invoice/EI-AAA%20001");
+    }
+
+    @Test
+    void verificationQrHoldsTheInvoiceDetailsWhenThereIsNoLink() throws Exception {
+        Invoice inv = figmaSample();
+        inv.setVerificationUrl(null);
+        inv.setEinvoiceId(null);
+        String expected = InvoicePdfRenderer.invoiceSummary(inv);
+        assertThat(expected).contains("Invoice No: " + inv.getInvoiceNo()).contains("Total: ");
+        assertThat(decodeQrCodes(renderer.render(inv))).contains(expected);
     }
 
     @Test

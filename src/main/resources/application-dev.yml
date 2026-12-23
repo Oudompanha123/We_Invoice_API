@@ -47,6 +47,9 @@ jwt:
 
 # CORS Configuration (needed for your SecurityConfig)
 app:
+  caminv:
+    # PLACEHOLDER domain so the QR shows in dev: replace with CamInvoice's real link format
+    verification-url-template: ${CAMINV_VERIFICATION_URL_TEMPLATE:https://verify.caminv.example/invoice/{einvoice_id}}
   webhook:
     # Dev: an ERP on localhost / the office network over http is fine
     allow-private-networks: ${WEBHOOK_ALLOW_PRIVATE_NETWORKS:true}

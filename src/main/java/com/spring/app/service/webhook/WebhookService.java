@@ -49,6 +49,7 @@ public class WebhookService {
     private final WebhookSender sender;
     private final ObjectMapper objectMapper;
     private final com.spring.app.service.khqr.KhqrService khqrService;
+    private final com.spring.app.service.caminv.VerificationUrlService verificationUrls;
 
     /** An invoice as it was saved by one push, with what it was before (null when new). */
     public record PushedInvoice(Invoice invoice, boolean created, InvoiceStatus previousStatus,
@@ -89,7 +90,8 @@ public class WebhookService {
             } else {
                 continue; // nothing the customer needs to hear about
             }
-            InvoiceEventData data = InvoiceEventData.of(from, invoice, previousStatus, khqrService.payloadFor(invoice));
+            InvoiceEventData data = InvoiceEventData.of(from, invoice, previousStatus, khqrService.payloadFor(invoice),
+                    verificationUrls.urlFor(invoice));
             for (ErpSystem receiver : receivers) {
                 deliveries.add(newDelivery(receiver, type, data, now));
             }

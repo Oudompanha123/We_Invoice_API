@@ -23,6 +23,8 @@ jwt:
   audience: "clients"
 
 app:
+  caminv:
+    verification-url-template: https://verify.caminv.example/invoice/{einvoice_id}
   webhook:
     # Tests call WebhookDispatcher.dispatchDue() themselves, against a local HTTP server
     enabled: false

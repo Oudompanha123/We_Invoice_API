@@ -60,7 +60,6 @@ public class InvoicePdfRenderer {
     private static final int KHQR_RED = 0xE1232E;
     private static final int MUTED = 0x737373;
     private static final int WHITE = 0xFFFFFF;
-    private static final int PLACEHOLDER = 0xDDDDDD; // verification QR not issued yet
 
     // Text styles: Latin face, Khmer face, size px
     private static final Style SELLER_NAME_KH = new Style(Face.INTER_SEMIBOLD, Face.KHMER_SC_SEMIBOLD, 22);
@@ -95,12 +94,15 @@ public class InvoicePdfRenderer {
 
     private final FontLibrary fonts;
     private final com.spring.app.service.khqr.KhqrService khqrService;
+    private final com.spring.app.service.caminv.VerificationUrlService verificationUrls;
     private final byte[] khqrLogo;
     private final byte[] caminvLogo;
 
-    public InvoicePdfRenderer(FontLibrary fonts, com.spring.app.service.khqr.KhqrService khqrService) {
+    public InvoicePdfRenderer(FontLibrary fonts, com.spring.app.service.khqr.KhqrService khqrService,
+                              com.spring.app.service.caminv.VerificationUrlService verificationUrls) {
         this.fonts = fonts;
         this.khqrService = khqrService;
+        this.verificationUrls = verificationUrls;
         this.khqrLogo = resource("pdf-assets/khqr-logo.png");
         this.caminvLogo = resource("pdf-assets/caminv-logo.png");
     }
@@ -340,7 +342,7 @@ public class InvoicePdfRenderer {
         String khqrPayload = khqrService.payloadFor(inv);
         boolean khqr = khqrPayload != null;
         boolean bank = StringUtils.hasText(inv.getPaymentBankName()) || StringUtils.hasText(inv.getPaymentAccountNo());
-        boolean verification = true; // always drawn: a grey placeholder until there is a verification link
+        boolean verification = true; // always drawn, with a QR code of the link or of the invoice details
         List<String[]> note = noteLines(c, inv.getNote());
 
         // Figma: payment/totals 40 px below the table, verification 190 px below their top and to
@@ -485,12 +487,11 @@ public class InvoicePdfRenderer {
 
     /** CamInv verification: QR of the verification link, "Powered By" logo and the e-invoice id. */
     private void verificationBlock(PdfCanvas c, PDDocument doc, Invoice inv, float x, float top) throws IOException {
-        boolean hasLink = StringUtils.hasText(inv.getVerificationUrl());
-        if (hasLink) {
-            c.qr(inv.getVerificationUrl(), x, top, 120, BLACK);
-        } else {
-            c.roundRect(x, top, 120, 120, 10, PLACEHOLDER, null, 0);
-        }
+        // Sent by the ERP, or built from the E-Invoice ID (app.caminv.verification-url-template)
+        String link = verificationUrls.urlFor(inv);
+        boolean hasLink = link != null;
+        // Always a real QR code: the link, or else the invoice's key details as text
+        c.qr(hasLink ? link : invoiceSummary(inv), x, top, 120, BLACK);
         c.line(x + 132, top, x + 132, top + 120, 1, COLUMN_RULE);
         float tx = x + 144;
         // VALID / PAID: validated by CamInvoice
@@ -504,6 +505,20 @@ public class InvoicePdfRenderer {
             String id = c.wrap(inv.getEinvoiceId(), VERIFY_CODE, 156).stream().findFirst().orElse("");
             c.text(id, VERIFY_CODE, tx, top + 77);
         }
+    }
+
+    /** QR text when there is no verification link: who issued which invoice, when and for how much. */
+    static String invoiceSummary(Invoice inv) {
+        StringBuilder sb = new StringBuilder("Invoice No: ").append(nz(inv.getInvoiceNo()));
+        if (StringUtils.hasText(inv.getEinvoiceId())) sb.append("\nE-Invoice ID: ").append(inv.getEinvoiceId());
+        sb.append("\nSeller: ").append(nz(inv.getSellerName()));
+        if (StringUtils.hasText(inv.getSellerTaxId())) sb.append("\nSeller TIN: ").append(inv.getSellerTaxId());
+        if (inv.getInvoiceDate() != null) sb.append("\nDate: ").append(inv.getInvoiceDate());
+        if (inv.getAmount() != null) {
+            sb.append("\nTotal: ").append(inv.getAmount().toPlainString()).append(' ').append(nz(inv.getCurrencyCode()));
+        }
+        if (inv.getStatus() != null) sb.append("\nStatus: ").append(inv.getStatus());
+        return sb.toString();
     }
 
     // -------------------------------------------------------------- signatures
